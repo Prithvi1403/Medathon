@@ -38,13 +38,14 @@ def test_full_tt001_end_to_end_workflow():
             ws.receive_json()  # status
             f0 = ws.receive_json()
             assert f0["type"] == "frame_update"
-            assert "contour_png_base64" in f0
+            assert f0["expert_annotation"]["available"] is True
             assert "assessment" in f0
             ws.send_json({"action": "start", "speed": 1.0, "run_ai": True})
             ws.receive_json()  # playback_state
             ws.send_json({"action": "step", "delta": 1, "run_ai": True})
             f1 = ws.receive_json()
             assert f1["frame_index"] == 1
+            assert "contour_png_base64" in f1
             ws.receive_json()  # playback_state
 
         # Verify image-based measurements & temporal comparison

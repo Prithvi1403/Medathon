@@ -44,12 +44,14 @@ def test_ultrasound_websocket_stream_and_controls():
             assert frame0["frame_index"] == 0
             assert frame0["is_simulated"] is True
             assert len(frame0["original_png_base64"]) > 100
-            assert len(frame0["mask_png_base64"]) > 100
+            assert frame0["expert_annotation"]["available"] is True
+            assert len(frame0["expert_annotation"]["mask_png_base64"]) > 100
 
             ws.send_json({"action": "step", "delta": 1, "run_ai": True})
             frame1 = ws.receive_json()
             assert frame1["type"] == "frame_update"
             assert frame1["frame_index"] == 1
+            assert len(frame1["mask_png_base64"]) > 100
             pb = ws.receive_json()
             assert pb["type"] == "playback_state"
             assert pb["frame_index"] == 1

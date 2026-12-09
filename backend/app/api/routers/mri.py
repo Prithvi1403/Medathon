@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import List, Optional
 import nibabel as nib
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from PIL import Image
 from sqlalchemy.orm import Session
 
@@ -110,6 +110,74 @@ def get_mri_slice(study_id: int, slice_idx: int, db: Session = Depends(get_db)) 
         "overlay_png_base64": overlay_b64,
         "segmentation_id": latest_seg.id if latest_seg else None,
         "inference_type": latest_seg.inference_type if latest_seg else None,
+    }
+
+
+@router.get("/studies/{study_id}/mpr")
+def get_mri_mpr_slice(
+    study_id: int,
+    plane: str = Query(default="axial", pattern="^(axial|coronal|sagittal)$"),
+    idx: Optional[int] = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return Axial, Coronal, or Sagittal MRI slice + segmentation overlay PNGs."""
+    study = (
+        db.query(ImagingStudy)
+        .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
+        .first()
+    )
+    if not study or not study.file_path or not Path(study.file_path).exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MRI volume file not available")
+
+    vol = np.asarray(nib.load(study.file_path).dataobj, dtype=np.float32)
+    if vol.ndim == 4:
+        vol = vol[..., 0]
+
+    axis = 2 if plane == "axial" else 1 if plane == "coronal" else 0
+    max_slices = vol.shape[axis]
+    clamped = max(0, min(idx if idx is not None else max_slices // 2, max_slices - 1))
+
+    def extract_2d(arr: np.ndarray) -> np.ndarray:
+        if plane == "axial":
+            return np.rot90(arr[:, :, clamped])
+        if plane == "coronal":
+            return np.rot90(arr[:, clamped, :])
+        return np.rot90(arr[clamped, :, :])
+
+    slc = extract_2d(vol)
+    vmin, vmax = float(np.min(vol)), float(np.max(vol))
+    norm = ((slc - vmin) / max(vmax - vmin, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
+    img_buf = io.BytesIO()
+    Image.fromarray(norm, mode="L").save(img_buf, format="PNG")
+    mri_b64 = base64.b64encode(img_buf.getvalue()).decode("ascii")
+
+    latest_seg = (
+        db.query(Segmentation)
+        .filter(Segmentation.study_id == study.id)
+        .order_by(Segmentation.id.desc())
+        .first()
+    )
+    overlay_b64 = None
+    if latest_seg and latest_seg.mask_file_path and Path(latest_seg.mask_file_path).exists():
+        mask_vol = np.asarray(nib.load(latest_seg.mask_file_path).dataobj)
+        if mask_vol.shape[:3] == vol.shape[:3]:
+            mslc = extract_2d(mask_vol)
+            rgba = np.zeros((mslc.shape[0], mslc.shape[1], 4), dtype=np.uint8)
+            rgba[mslc == 1] = [142, 48, 45, 190]
+            rgba[mslc == 2] = [214, 162, 74, 130]
+            rgba[mslc == 4] = [208, 70, 66, 185]
+            rgba[(mslc > 0) & (mslc != 1) & (mslc != 2) & (mslc != 4)] = [208, 70, 66, 160]
+            ov_buf = io.BytesIO()
+            Image.fromarray(rgba, mode="RGBA").save(ov_buf, format="PNG")
+            overlay_b64 = base64.b64encode(ov_buf.getvalue()).decode("ascii")
+
+    return {
+        "study_id": study.id,
+        "plane": plane,
+        "slice_idx": clamped,
+        "max_slices": max_slices,
+        "mri_png_base64": mri_b64,
+        "overlay_png_base64": overlay_b64,
     }
 
 

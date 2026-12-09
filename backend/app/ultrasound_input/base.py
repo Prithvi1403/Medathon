@@ -1,9 +1,9 @@
 """Common UltrasoundFrame representation and abstract UltrasoundInputAdapter."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -20,6 +20,10 @@ class UltrasoundFrame:
     is_synthetic: bool
     is_simulated: bool
     is_ordered_demo_sequence: bool
+    expert_mask_path: Optional[Path] = None
+    dataset_name: str = ""
+    license_name: str = ""
+    acquisition_metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 class UltrasoundInputAdapter(ABC):

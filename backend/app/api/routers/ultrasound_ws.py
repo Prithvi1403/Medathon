@@ -23,15 +23,17 @@ async def ultrasound_stream_ws(websocket: WebSocket) -> None:
         "paused": False,
         "frame_index": 0,
         "speed": 1.0,
-        "run_ai": True,
+        "run_ai": False,  # Default False: no pretrained BraTioUS weights bundled
     }
-    sent_originals: set[int] = set()
+    sent_originals: set[tuple[str, int]] = set()
 
     async def send_current_frame() -> None:
         idx = state["frame_index"]
+        seq_id = adapter._active_sequence_id
         try:
             frame = adapter.read_frame(idx)
-            include_orig = idx not in sent_originals
+            cache_key = (seq_id, idx)
+            include_orig = cache_key not in sent_originals
             db = SessionLocal()
             try:
                 payload = await asyncio.to_thread(
@@ -44,7 +46,7 @@ async def ultrasound_stream_ws(websocket: WebSocket) -> None:
             finally:
                 db.close()
             if include_orig:
-                sent_originals.add(idx)
+                sent_originals.add(cache_key)
             await websocket.send_json(payload)
         except Exception as exc:
             await websocket.send_json(
@@ -81,10 +83,11 @@ async def ultrasound_stream_ws(websocket: WebSocket) -> None:
             msg = await websocket.receive_json()
             action = msg.get("action")
             if action == "select_sequence":
-                seq_id = msg.get("sequence_id", "TT-001-DEMO-SEQ")
+                seq_id = msg.get("sequence_id", adapter._active_sequence_id)
                 adapter.select_sequence(seq_id)
                 state["frame_index"] = 0
-                sent_originals.clear()
+                state["playing"] = False
+                state["paused"] = False
                 await send_current_frame()
             elif action == "start":
                 state["speed"] = float(msg.get("speed", state["speed"]))
@@ -124,10 +127,16 @@ async def ultrasound_stream_ws(websocket: WebSocket) -> None:
                 total = max(1, adapter.total_frames())
                 state["frame_index"] = (state["frame_index"] + delta) % total
                 await send_current_frame()
+            elif action == "seek":
+                target_idx = int(msg.get("frame_index", 0))
+                state["playing"] = False
+                total = max(1, adapter.total_frames())
+                state["frame_index"] = max(0, min(target_idx, total - 1))
+                await send_current_frame()
             elif action == "set_speed":
                 state["speed"] = float(msg.get("speed", 1.0))
             elif action == "set_run_ai":
-                state["run_ai"] = bool(msg.get("run_ai", True))
+                state["run_ai"] = bool(msg.get("run_ai", False))
                 await send_current_frame()
 
             await websocket.send_json(

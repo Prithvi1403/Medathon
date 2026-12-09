@@ -1,9 +1,15 @@
 """Intraoperative Ultrasound router, frame rendering, AI inference & adapter registry."""
 
+import base64
+from datetime import datetime, timezone
+import io
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
+import numpy as np
 from PIL import Image
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.ai.ultrasound.config import UltrasoundSegmentationConfig
@@ -195,4 +201,105 @@ def list_input_adapters() -> dict:
                 "description": "Future OEM ultrasound probe SDK integration interface.",
             },
         ],
+    }
+
+
+class UltrasoundAnnotationCreate(BaseModel):
+    sequence_id: str
+    frame_index: int
+    frame_id: str
+    decision: str  # accept | edit | reject
+    reviewer_name: str
+    notes: str = ""
+    edited_mask_base64: Optional[str] = None
+
+
+@router.get("/download/{sequence_id}/{frame_index}")
+def download_original_ultrasound_png(sequence_id: str, frame_index: int) -> Response:
+    """Export original grayscale ultrasound frame PNG (permitted under CC BY 4.0 / demo)."""
+    from app.ai.ultrasound.preprocessing import load_raw_ultrasound_2d
+    from app.ultrasound_input.simulated import SimulatedInputAdapter
+
+    sim = SimulatedInputAdapter(Path(settings.DATA_DIR))
+    sim.select_sequence(sequence_id)
+    frame = sim.read_frame(frame_index)
+    raw = load_raw_ultrasound_2d(frame.image_path)
+    if frame.image_path.name.endswith(".nii.gz") or frame.image_path.suffix.lower() == ".nii":
+        raw = raw.T
+    vmin, vmax = float(np.min(raw)), float(np.max(raw))
+    u8 = ((raw - vmin) / max(vmax - vmin, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(u8, mode="L").save(buf, format="PNG")
+    out_name = f"{frame.image_path.stem.replace('.nii', '')}.png"
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png",
+        headers={"Content-Disposition": f'attachment; filename="{out_name}"'},
+    )
+
+
+@router.post("/annotation", status_code=status.HTTP_201_CREATED)
+def save_ultrasound_clinician_annotation(
+    payload: UltrasoundAnnotationCreate,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Save clinician-edited ultrasound annotation separately, preserving expert/AI masks."""
+    from app.db.models import ClinicianReview, PatientCase, Segmentation
+
+    saved_path: Optional[str] = None
+    if payload.edited_mask_base64:
+        b64_str = payload.edited_mask_base64.split(",")[-1]
+        raw_bytes = base64.b64decode(b64_str)
+        ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+        out_path = (
+            Path(settings.DATA_DIR)
+            / "segmentations"
+            / "clinician_edits"
+            / f"ius_{payload.sequence_id}_f{payload.frame_index}_{ts_tag}.png"
+        )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(raw_bytes)
+        saved_path = str(out_path)
+
+    seg = db.query(Segmentation).order_by(Segmentation.id.desc()).first()
+    case = db.query(PatientCase).filter(PatientCase.case_code == "TT-001").first()
+    review_id = None
+    if seg:
+        rev = ClinicianReview(
+            segmentation_id=seg.id,
+            case_id=case.id if case else None,
+            source_image=f"{payload.sequence_id} frame {payload.frame_index + 1}",
+            frame_id=payload.frame_id,
+            model_version="Expert Reference / iUS Workstation",
+            decision=payload.decision,
+            review_status=f"ius_{payload.decision}",
+            reviewer_name=payload.reviewer_name,
+            original_ai_summary="Original expert annotation & AI state preserved untouched",
+            clinician_edits_summary=(
+                "Clinician iUS brush/eraser mask saved separately" if saved_path else payload.notes
+            ),
+            clinician_adjusted_mask_path=saved_path,
+            clinician_notes=payload.notes,
+            spatial_mapping_approved=False,
+        )
+        db.add(rev)
+        if case:
+            db.add(
+                TimelineEvent(
+                    case_id=case.id,
+                    event_type="segmentation_edited" if saved_path else "prediction_reviewed",
+                    title=f"iUS Clinician {payload.decision.upper()} ({payload.sequence_id})",
+                    description=payload.notes or f"Frame {payload.frame_index + 1} reviewed.",
+                    actor=payload.reviewer_name,
+                )
+            )
+        db.commit()
+        db.refresh(rev)
+        review_id = rev.id
+
+    return {
+        "review_id": review_id,
+        "decision": payload.decision,
+        "clinician_adjusted_mask_path": saved_path,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }

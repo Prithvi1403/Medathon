@@ -8,6 +8,7 @@ import type {
   FrameAssessmentResponse,
   HealthStatus,
   ImagingStudy,
+  MriMprResponse,
   MriSegmentationResult,
   MriSliceResponse,
   PatientCase,
@@ -48,12 +49,37 @@ export const api = {
     (await apiClient.get<StudyMetadataResponse>(`/mri/studies/${studyId}/metadata`)).data,
   getMriSlice: async (studyId: number, sliceIdx: number): Promise<MriSliceResponse> =>
     (await apiClient.get<MriSliceResponse>(`/mri/studies/${studyId}/slice/${sliceIdx}`)).data,
+  getMriMpr: async (
+    studyId: number,
+    plane: "axial" | "coronal" | "sagittal",
+    idx?: number
+  ): Promise<MriMprResponse> =>
+    (
+      await apiClient.get<MriMprResponse>(`/mri/studies/${studyId}/mpr`, {
+        params: idx !== undefined ? { plane, idx } : { plane },
+      })
+    ).data,
   runMriSegmentation: async (studyId: number): Promise<MriSegmentationResult> =>
     (await apiClient.post<MriSegmentationResult>(`/mri/studies/${studyId}/segment`, {}, { timeout: 60000 })).data,
   getUltrasoundMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
     (await apiClient.get<StudyMetadataResponse>(`/ultrasound/studies/${studyId}/metadata`)).data,
   getBrainTwinInfo: async (caseId: number | string): Promise<BrainTwinInfo> =>
     (await apiClient.get<BrainTwinInfo>(`/brain-twin/${caseId}`)).data,
+  importBrainTwinNifti: async (
+    caseId: number | string,
+    mriFile: File,
+    segFile: File
+  ): Promise<{ case_id: number; case_code: string; file_name: string }> => {
+    const form = new FormData();
+    form.append("mri_volume", mriFile);
+    form.append("segmentation_mask", segFile);
+    return (
+      await apiClient.post(`/brain-twin/${caseId}/import-nifti`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+      })
+    ).data;
+  },
   createCase: async (payload: {
     case_code: string;
     display_name: string;
@@ -78,6 +104,20 @@ export const api = {
     (await apiClient.get(`/ultrasound/frames/${frameIdx}/render`)).data,
   segmentUltrasoundFrame: async (frameIdx: number): Promise<UltrasoundSegmentationResult> =>
     (await apiClient.post<UltrasoundSegmentationResult>(`/ultrasound/frames/${frameIdx}/segment`, {}, { timeout: 60000 })).data,
+  saveUltrasoundAnnotation: async (payload: {
+    sequence_id: string;
+    frame_index: number;
+    frame_id: string;
+    decision: string;
+    reviewer_name: string;
+    notes: string;
+    edited_mask_base64?: string;
+  }): Promise<{
+    review_id: number | null;
+    decision: string;
+    clinician_adjusted_mask_path: string | null;
+    timestamp: string;
+  }> => (await apiClient.post("/ultrasound/annotation", payload)).data,
   getAiModels: async (): Promise<AIModelInfo[]> =>
     (await apiClient.get<AIModelInfo[]>("/ai/models")).data,
   getAssessments: async (): Promise<AssessmentItem[]> =>

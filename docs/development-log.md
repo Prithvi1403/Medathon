@@ -76,3 +76,9 @@
 - **Timeline & Navigation:** Wired `3d_model_loaded`, `ultrasound_input_started`, `prediction_reviewed`, `segmentation_edited`, and `assessment_approved` events into SQLite; upgraded `TimelinePage.tsx` with case filtering, chronological ordering, and module links.
 - **Verification:** `pytest` passed 14/14 tests (`26.91s`) including `test_phase9_e2e.py`; `tsc -b && vite build` passed.
 
+## 2026-12-10 — Advanced Surgical 3D Brain Twin Realism Upgrade
+- **Stage 1 Audit:** Created `docs/brain-twin-upgrade-audit.md` documenting existing GLB pipeline, coordinate normalization, and anatomical/UI gaps.
+- **Stage 2–4 (Geometry & Layers):** Upgraded `mesh_exporter.py` with Taubin smoothing, normal fixing, multi-layer extraction (Cerebral Hemispheres, Cerebellum, Brainstem, Ventricles, Tumour `ET`/`NCR`/`ED`), calibrated `volume_cm3`, and `.meta.json` spatial transforms. Upgraded `TT-001` synthetic phantom in `demo_assets.py` while keeping `(64, 64, 48)` compatibility.
+- **Stage 5–8 (PBR Viewer, Surgical Tools & MPR Sync):** Added `SurgicalScene.tsx` (`MeshPhysicalMaterial`, hemisphere + directional lighting, 6 anatomical camera presets, 3 view modes, clipping planes synced to Axial/Coronal/Sagittal MRI via `/api/mri/studies/{id}/mpr`, 3D point-to-point distance measurement in mm, orientation gizmo, and GPU resource disposal).
+- **Verification:** `pytest` passed 15/15 tests (`46.22s`).
+

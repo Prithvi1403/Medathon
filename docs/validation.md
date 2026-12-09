@@ -58,3 +58,8 @@
 ## Phase 9 End-to-End Verification Results (2026-12-10)
 - [x] **Full Backend Test Suite:** `backend/.venv/Scripts/pytest.exe -v` passed (**14 passed**, 0 failed in `26.91s`), including `tests/test_phase9_e2e.py::test_full_tt001_end_to_end_workflow` covering all 14 workflow steps and chronological timeline events.
 - [x] **Final Frontend Production Build:** `tsc -b && vite build` verified.
+
+## 3D Brain Twin Realism Upgrade Verification (2026-12-10)
+- [x] **Multi-Layer GLB & MPR Sync Tests:** `backend/.venv/Scripts/pytest.exe -v` passed (**15 passed**, including `tests/test_brain_twin_upgrade.py::test_multilayer_brain_twin_and_mpr_sync`).
+- [x] **Verified Structures:** `Brain_Parenchyma_Synthetic`, `Cerebellum_Synthetic`, `Brainstem_Synthetic`, `Ventricles_Synthetic`, `Tumour_ET_Synthetic`, `Tumour_NCR_Synthetic`, `Tumour_ED_Synthetic`, plus `optimized` and `high` GLB LODs and `axial`/`coronal`/`sagittal` MPR slices.
+- [ ] **Live Browser Screenshot Capture:** Automated Chrome DevTools screenshot capture unavailable (`DevToolsActivePort` ENOENT on host Chrome).

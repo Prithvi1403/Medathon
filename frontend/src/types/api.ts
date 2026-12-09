@@ -175,6 +175,17 @@ export interface StudyMetadataResponse {
   message?: string;
 }
 
+export interface BrainTwinStructure {
+  node_name: string;
+  label: string;
+  role: string;
+  vertices: number;
+  faces: number;
+  volume_cm3: number;
+  color_hex: string;
+  default_opacity: number;
+}
+
 export interface BrainTwinInfo {
   case_id: number;
   case_code: string;
@@ -182,10 +193,26 @@ export interface BrainTwinInfo {
   is_synthetic: boolean;
   data_source: string;
   model_url: string | null;
+  high_detail_available?: boolean;
   file_name: string | null;
   format: string | null;
   preparation_tool?: string;
+  shape?: number[];
+  voxel_spacing_mm?: number[];
+  center_offset_mm?: number[];
+  scale_factor?: number;
+  structures?: BrainTwinStructure[];
+  unsupported_structures?: string[];
   message?: string;
+}
+
+export interface MriMprResponse {
+  study_id: number;
+  plane: "axial" | "coronal" | "sagittal";
+  slice_idx: number;
+  max_slices: number;
+  mri_png_base64: string;
+  overlay_png_base64: string | null;
 }
 
 export interface MriSliceResponse {
