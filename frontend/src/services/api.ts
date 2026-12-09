@@ -2,9 +2,12 @@ import axios from "axios";
 import type {
   AIModelInfo,
   AssessmentItem,
+  BrainTwinInfo,
   ClinicianReviewItem,
   HealthStatus,
   ImagingStudy,
+  MriSegmentationResult,
+  MriSliceResponse,
   PatientCase,
   PatientCaseDetail,
   StudyMetadataResponse,
@@ -38,8 +41,14 @@ export const api = {
     (await apiClient.get<PatientCaseDetail>(`/cases/${caseId}`)).data,
   getMriMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
     (await apiClient.get<StudyMetadataResponse>(`/mri/studies/${studyId}/metadata`)).data,
+  getMriSlice: async (studyId: number, sliceIdx: number): Promise<MriSliceResponse> =>
+    (await apiClient.get<MriSliceResponse>(`/mri/studies/${studyId}/slice/${sliceIdx}`)).data,
+  runMriSegmentation: async (studyId: number): Promise<MriSegmentationResult> =>
+    (await apiClient.post<MriSegmentationResult>(`/mri/studies/${studyId}/segment`, {}, { timeout: 60000 })).data,
   getUltrasoundMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
     (await apiClient.get<StudyMetadataResponse>(`/ultrasound/studies/${studyId}/metadata`)).data,
+  getBrainTwinInfo: async (caseId: number | string): Promise<BrainTwinInfo> =>
+    (await apiClient.get<BrainTwinInfo>(`/brain-twin/${caseId}`)).data,
   createCase: async (payload: {
     case_code: string;
     display_name: string;

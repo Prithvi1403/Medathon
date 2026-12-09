@@ -5,6 +5,7 @@ from typing import Dict, Any
 import nibabel as nib
 import numpy as np
 
+from app.imaging.mesh_exporter import export_nifti_phantom_to_glb
 from app.imaging.mri_loader import organize_mri_storage
 from app.imaging.ultrasound_loader import (
     validate_image_mask_correspondence,
@@ -80,6 +81,12 @@ def ensure_tt001_demo_assets(data_dir: Path) -> Dict[str, Any]:
             "segmentation_path": str(mri_seg_path),
             "format": "NIfTI (.nii.gz)",
         },
+        "models_3d": export_nifti_phantom_to_glb(
+            mri_vol_path,
+            mri_seg_path,
+            data_dir / "synthetic_demo" / "TT-001" / "models" / "TT001_brain_twin_synthetic_demo.glb",
+            is_synthetic=True,
+        ),
         "ultrasound": {
             "temporal_type": "independent_frames",
             "frame_count": len(us_pairs),

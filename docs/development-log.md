@@ -25,3 +25,19 @@
   - Added `/api/cases/{case_id}` detail endpoint, `/api/mri/studies/{id}/metadata`, `/api/mri/discover`, `/api/ultrasound/studies/{id}/metadata`, and `/api/ultrasound/manifest`.
   - Added `CaseDetailPage.tsx` and linked `Open Case` from `CasesPage.tsx`.
 
+## 2026-12-10 — Phase 3: Interactive 3D Brain Twin
+- **3D Preparation & Export:**
+  - Documented repeatable 3D Slicer surface preparation and GLB/GLTF export workflow in `docs/slicer-workflow.md`.
+  - Installed `scikit-image` and `trimesh` in `backend/.venv` and built `backend/app/imaging/mesh_exporter.py` to export `TT001_brain_twin_synthetic_demo.glb` (`Brain_Shell_Synthetic` + `Tumour_Phantom_Synthetic`) from `TT-001` NIfTI volumes.
+- **Backend & Frontend Integration:**
+  - Added `backend/app/api/routers/brain_twin.py` (`GET /api/brain-twin/{case_id}` and `/model`).
+  - Upgraded `frontend/src/pages/BrainTwinPage.tsx` with `GLTFLoader` scene rendering, `OrbitControls` (rotate/pan/zoom/reset camera), Brain/Tumour/Wireframe/Grid toggles, opacity slider, click-to-inspect mesh selection, case switcher, and missing-model empty state.
+
+## 2026-12-10 — Phase 4: MRI AI Segmentation Pipeline
+- **Environment:** Detected no NVIDIA GPU (`nvidia-smi` absent); installed `torch 2.15.0+cpu` and `monai 1.6.2` in `backend/.venv`.
+- **MRI AI Module (`backend/app/ai/mri/`):**
+  - Implemented `config.py`, `preprocessing.py` (RAS orientation, resampling, foreground Z-score normalization), `model.py` (MONAI 3D U-Net + sliding window inference + NIfTI mask export), `metrics.py` (Dice, IoU, HD95, Sensitivity, Precision), and `train.py` (patient-level split + DiceCELoss training).
+- **API & UI:**
+  - Added `POST /api/mri/studies/{id}/segment` and `GET /api/mri/studies/{id}/slice/{idx}` in `mri.py`.
+  - Upgraded `MriWorkspacePage.tsx` with axial slice viewer, Original vs Segmented overlay toggle, and model metadata/status display.
+

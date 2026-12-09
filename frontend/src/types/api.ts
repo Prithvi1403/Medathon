@@ -115,3 +115,40 @@ export interface StudyMetadataResponse {
   message?: string;
 }
 
+export interface BrainTwinInfo {
+  case_id: number;
+  case_code: string;
+  has_model: boolean;
+  is_synthetic: boolean;
+  data_source: string;
+  model_url: string | null;
+  file_name: string | null;
+  format: string | null;
+  preparation_tool?: string;
+  message?: string;
+}
+
+export interface MriSliceResponse {
+  study_id: number;
+  slice_idx: number;
+  max_slices: number;
+  mri_png_base64: string;
+  overlay_png_base64: string | null;
+  segmentation_id: number | null;
+  inference_type: string | null;
+}
+
+export interface MriSegmentationResult {
+  segmentation_id: number;
+  segmentation_reference: string;
+  model_name: string;
+  model_version: string;
+  processing_time_ms: number;
+  available_tumour_labels: Array<{ label_id: number; name: string }>;
+  inference_status: string;
+  inference_type: string;
+  is_trained: boolean;
+  device: string;
+}
+
+

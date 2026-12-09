@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routers import (
     ai,
     assessment,
+    brain_twin,
     cases,
     health,
     imaging,
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     api_prefix = "/api"
     app.include_router(health.router, prefix=api_prefix)
     app.include_router(cases.router, prefix=api_prefix)
+    app.include_router(brain_twin.router, prefix=api_prefix)
     app.include_router(imaging.router, prefix=api_prefix)
     app.include_router(mri.router, prefix=api_prefix)
     app.include_router(ultrasound.router, prefix=api_prefix)

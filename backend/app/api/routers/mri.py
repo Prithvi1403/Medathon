@@ -1,13 +1,20 @@
-"""Preoperative MRI workspace router."""
+"""Preoperative MRI workspace, slice rendering, and AI segmentation router."""
 
+import base64
+import io
 from pathlib import Path
 from typing import List, Optional
+import nibabel as nib
+import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, status
+from PIL import Image
 from sqlalchemy.orm import Session
 
+from app.ai.mri.config import MRISegmentationConfig
+from app.ai.mri.model import run_mri_inference
 from app.core.config import settings
 from app.db.database import get_db
-from app.db.models import ImagingStudy
+from app.db.models import AIModel, ImagingStudy, Segmentation, TimelineEvent
 from app.imaging.mri_loader import discover_mri_files, load_nifti_volume
 from app.schemas.domain import ImagingStudyOut
 
@@ -46,6 +53,144 @@ def get_mri_metadata(study_id: int, db: Session = Depends(get_db)) -> dict:
         "data_source": study.data_source,
         "is_synthetic": study.is_synthetic,
         **meta,
+    }
+
+
+@router.get("/studies/{study_id}/slice/{slice_idx}")
+def get_mri_slice(study_id: int, slice_idx: int, db: Session = Depends(get_db)) -> dict:
+    """Return axial MRI slice PNG (base64) and latest segmentation overlay if available."""
+    study = (
+        db.query(ImagingStudy)
+        .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
+        .first()
+    )
+    if not study or not study.file_path or not Path(study.file_path).exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MRI volume file not available")
+
+    vol = np.asarray(nib.load(study.file_path).dataobj, dtype=np.float32)
+    if vol.ndim == 4:
+        vol = vol[..., 0]
+    max_slices = vol.shape[2]
+    clamped = max(0, min(slice_idx, max_slices - 1))
+    slc = vol[:, :, clamped]
+
+    vmin, vmax = float(np.min(vol)), float(np.max(vol))
+    norm = ((slc - vmin) / max(vmax - vmin, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
+    img_buf = io.BytesIO()
+    Image.fromarray(norm, mode="L").save(img_buf, format="PNG")
+    mri_b64 = base64.b64encode(img_buf.getvalue()).decode("ascii")
+
+    # Check latest segmentation for this study
+    latest_seg = (
+        db.query(Segmentation)
+        .filter(Segmentation.study_id == study.id)
+        .order_by(Segmentation.id.desc())
+        .first()
+    )
+    overlay_b64 = None
+    if latest_seg and latest_seg.mask_file_path and Path(latest_seg.mask_file_path).exists():
+        mask_vol = np.asarray(nib.load(latest_seg.mask_file_path).dataobj)
+        if mask_vol.shape[:3] == vol.shape[:3]:
+            mslc = mask_vol[:, :, clamped]
+            rgba = np.zeros((mslc.shape[0], mslc.shape[1], 4), dtype=np.uint8)
+            # Label 1 (NCR/NET): amber, Label 2 (ED): cyan, Label 4 (ET): rose-red
+            rgba[mslc == 1] = [245, 158, 11, 150]
+            rgba[mslc == 2] = [34, 211, 238, 130]
+            rgba[mslc == 4] = [244, 63, 94, 175]
+            rgba[(mslc > 0) & (mslc != 1) & (mslc != 2) & (mslc != 4)] = [59, 130, 246, 140]
+            ov_buf = io.BytesIO()
+            Image.fromarray(rgba, mode="RGBA").save(ov_buf, format="PNG")
+            overlay_b64 = base64.b64encode(ov_buf.getvalue()).decode("ascii")
+
+    return {
+        "study_id": study.id,
+        "slice_idx": clamped,
+        "max_slices": max_slices,
+        "mri_png_base64": mri_b64,
+        "overlay_png_base64": overlay_b64,
+        "segmentation_id": latest_seg.id if latest_seg else None,
+        "inference_type": latest_seg.inference_type if latest_seg else None,
+    }
+
+
+@router.post("/studies/{study_id}/segment")
+def run_mri_segmentation(study_id: int, db: Session = Depends(get_db)) -> dict:
+    """Run the dedicated MONAI 3D U-Net MRI segmentation pipeline on a study."""
+    study = (
+        db.query(ImagingStudy)
+        .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
+        .first()
+    )
+    if not study:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MRI study not found")
+    if not study.file_path or not Path(study.file_path).exists():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="MRI study has no local NIfTI volume file to segment.",
+        )
+
+    data_dir = Path(settings.DATA_DIR)
+    out_mask_path = data_dir / "segmentations" / "mri" / f"study_{study.id}_ai_seg.nii.gz"
+    cfg = MRISegmentationConfig()
+    checkpoint_path = cfg.default_checkpoint_path(data_dir)
+
+    result = run_mri_inference(
+        nifti_path=Path(study.file_path),
+        output_mask_path=out_mask_path,
+        cfg=cfg,
+        checkpoint_path=checkpoint_path,
+    )
+
+    mri_model = db.query(AIModel).filter(AIModel.input_modality == "MRI").first()
+    if mri_model:
+        mri_model.model_version = cfg.model_version
+        mri_model.status = "loaded_cpu" if cfg.device == "cpu" else "loaded_cuda"
+        mri_model.inference_mode = result["inference_type"]
+
+    seg = Segmentation(
+        study_id=study.id,
+        model_id=mri_model.id if mri_model else None,
+        inference_type=result["inference_type"],
+        mask_file_path=result["segmentation_path"],
+        suspected_region_detected=len(result["available_tumour_labels"]) > 0,
+        confidence_score=None,
+        uncertainty_note=(
+            "Trained checkpoint inference."
+            if result["is_trained"]
+            else "Untrained MONAI 3D U-Net architecture demo (no trained weights loaded)."
+        ),
+        review_status="pending_review",
+    )
+    db.add(seg)
+    db.flush()
+
+    db.add(
+        TimelineEvent(
+            case_id=study.case_id,
+            event_type="ai_run",
+            title=f"MRI AI Segmentation ({result['model_name']})",
+            description=(
+                f"Status: {result['inference_status']} | Time: {result['processing_time_ms']} ms | "
+                f"Device: {result['device']}"
+            ),
+            actor="mri_ai_pipeline",
+        )
+    )
+    db.commit()
+    db.refresh(seg)
+
+    return {
+        "segmentation_id": seg.id,
+        "segmentation_reference": result["segmentation_path"],
+        "model_name": result["model_name"],
+        "model_version": result["model_version"],
+        "processing_time_ms": result["processing_time_ms"],
+        "available_tumour_labels": result["available_tumour_labels"],
+        "inference_status": result["inference_status"],
+        "inference_type": result["inference_type"],
+        "is_trained": result["is_trained"],
+        "device": result["device"],
+        "preprocessing": result["preprocessing"],
     }
 
 
