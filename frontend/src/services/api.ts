@@ -1,0 +1,68 @@
+import axios from "axios";
+import type {
+  AIModelInfo,
+  AssessmentItem,
+  ClinicianReviewItem,
+  HealthStatus,
+  ImagingStudy,
+  PatientCase,
+  TimelineEventItem,
+  UltrasoundAdaptersResponse,
+} from "../types/api";
+
+const baseURL = import.meta.env.VITE_API_BASE_URL || "/api";
+
+export const apiClient = axios.create({
+  baseURL,
+  timeout: 10000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+export function getApiErrorMessage(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    const serverMsg = err.response?.data?.error?.message;
+    if (serverMsg) return serverMsg;
+    if (err.message) return err.message;
+  }
+  return "An unexpected communication error occurred.";
+}
+
+export const api = {
+  getHealth: async (): Promise<HealthStatus> => (await apiClient.get<HealthStatus>("/health")).data,
+  getCases: async (): Promise<PatientCase[]> => (await apiClient.get<PatientCase[]>("/cases")).data,
+  createCase: async (payload: {
+    case_code: string;
+    display_name: string;
+    age_years?: number;
+    sex?: string;
+    clinical_summary?: string;
+    primary_region?: string;
+  }): Promise<PatientCase> => (await apiClient.post<PatientCase>("/cases", payload)).data,
+  getImagingStudies: async (): Promise<ImagingStudy[]> =>
+    (await apiClient.get<ImagingStudy[]>("/imaging/studies")).data,
+  getMriStudies: async (): Promise<ImagingStudy[]> =>
+    (await apiClient.get<ImagingStudy[]>("/mri/studies")).data,
+  getUltrasoundStudies: async (): Promise<ImagingStudy[]> =>
+    (await apiClient.get<ImagingStudy[]>("/ultrasound/studies")).data,
+  getUltrasoundAdapters: async (): Promise<UltrasoundAdaptersResponse> =>
+    (await apiClient.get<UltrasoundAdaptersResponse>("/ultrasound/adapters")).data,
+  getAiModels: async (): Promise<AIModelInfo[]> =>
+    (await apiClient.get<AIModelInfo[]>("/ai/models")).data,
+  getAssessments: async (): Promise<AssessmentItem[]> =>
+    (await apiClient.get<AssessmentItem[]>("/assessment")).data,
+  getReviews: async (): Promise<ClinicianReviewItem[]> =>
+    (await apiClient.get<ClinicianReviewItem[]>("/review")).data,
+  submitReview: async (payload: {
+    segmentation_id: number;
+    decision: string;
+    reviewer_name: string;
+    original_ai_summary: string;
+    clinician_notes: string;
+    spatial_mapping_approved: boolean;
+  }): Promise<ClinicianReviewItem> =>
+    (await apiClient.post<ClinicianReviewItem>("/review", payload)).data,
+  getTimeline: async (): Promise<TimelineEventItem[]> =>
+    (await apiClient.get<TimelineEventItem[]>("/timeline")).data,
+};

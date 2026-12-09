@@ -1,0 +1,97 @@
+export interface HealthStatus {
+  status: string;
+  service: string;
+  version: string;
+  environment: string;
+  database: string;
+  timestamp: string;
+  prototype_notice: string;
+}
+
+export interface PatientCase {
+  id: number;
+  case_code: string;
+  display_name: string;
+  age_years: number | null;
+  sex: string | null;
+  clinical_summary: string;
+  primary_region: string;
+  status: string;
+  data_source: string;
+  is_synthetic: boolean;
+  created_at: string;
+}
+
+export interface ImagingStudy {
+  id: number;
+  case_id: number;
+  modality: string;
+  sequence_name: string;
+  file_path: string | null;
+  spatial_calibrated: boolean;
+  voxel_spacing_mm: string | null;
+  dimensions: string | null;
+  data_source: string;
+  is_synthetic: boolean;
+  acquired_at: string;
+}
+
+export interface AIModelInfo {
+  id: number;
+  model_name: string;
+  model_version: string;
+  input_modality: string;
+  status: string;
+  training_status: string;
+  model_file_location: string | null;
+  inference_mode: string;
+  notes: string;
+  updated_at: string;
+}
+
+export interface AssessmentItem {
+  id: number;
+  case_id: number;
+  segmentation_id: number | null;
+  modality: string;
+  suspected_region_detected: boolean | null;
+  estimated_area_mm2: number | null;
+  calibrated_dimensions_mm: string | null;
+  volume_cm3: number | null;
+  image_quality: string;
+  model_uncertainty: string;
+  review_status: string;
+  caveat_note: string;
+  created_at: string;
+}
+
+export interface ClinicianReviewItem {
+  id: number;
+  segmentation_id: number;
+  decision: string;
+  reviewer_name: string;
+  original_ai_summary: string;
+  clinician_notes: string;
+  spatial_mapping_approved: boolean;
+  reviewed_at: string;
+}
+
+export interface TimelineEventItem {
+  id: number;
+  case_id: number;
+  event_type: string;
+  title: string;
+  description: string;
+  actor: string;
+  occurred_at: string;
+}
+
+export interface UltrasoundAdaptersResponse {
+  active_adapter: string;
+  hardware_connected: boolean;
+  adapters: Array<{
+    name: string;
+    status: string;
+    description: string;
+  }>;
+}
