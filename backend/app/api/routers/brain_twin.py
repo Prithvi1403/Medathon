@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.database import get_db
-from app.db.models import PatientCase
+from app.db.models import PatientCase, TimelineEvent
 from app.imaging.demo_assets import ensure_tt001_demo_assets
 
 router = APIRouter(prefix="/brain-twin", tags=["brain-twin"])
@@ -80,4 +80,14 @@ def download_brain_twin_model(case_id: int, db: Session = Depends(get_db)) -> Fi
     media_type = (
         "model/gltf-binary" if model_path.suffix.lower() == ".glb" else "model/gltf+json"
     )
+    db.add(
+        TimelineEvent(
+            case_id=case.id,
+            event_type="3d_model_loaded",
+            title=f"3D Brain Twin Loaded ({model_path.name})",
+            description="Case-specific GLB/GLTF surface model served to 3D viewer.",
+            actor="brain_twin_viewer",
+        )
+    )
+    db.commit()
     return FileResponse(path=str(model_path), media_type=media_type, filename=model_path.name)

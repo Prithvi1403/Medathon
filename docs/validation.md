@@ -48,3 +48,13 @@
   - Verified `assess_3d_volume` (`0.1 cm³` on `100` `1 mm³` voxels) and `compute_temporal_comparison` (`delta_pixel_area = -200`, `spatial_correspondence_known = False`).
   - Verified `/api/assessment/frames` after WebSocket frame processing.
 - [x] **Phase 7 Frontend Build:** `tsc -b && vite build` exited with code `0`.
+
+## Phase 8 Verification Results (2026-12-10)
+- [x] **Clinician Review, Audit History & Registration Tests:** `backend/.venv/Scripts/pytest.exe -v` (`tests/test_phase8_review_comparison.py`):
+  - Verified Accept, Edit (saving clinician-adjusted PNG mask separately while preserving original AI mask), Reject, and Audit History persistence.
+  - Verified SimpleITK registration failure on missing files, `unavailable_no_3d_ultrasound_pose` for 2D iUS, and case switching in `/api/comparison/{case_id}` with `twin_3d_update_permitted = False`.
+- [x] **Phase 8 Frontend Build:** `tsc -b && vite build` exited with code `0`.
+
+## Phase 9 End-to-End Verification Results (2026-12-10)
+- [x] **Full Backend Test Suite:** `backend/.venv/Scripts/pytest.exe -v` passed (**14 passed**, 0 failed in `26.91s`), including `tests/test_phase9_e2e.py::test_full_tt001_end_to_end_workflow` covering all 14 workflow steps and chronological timeline events.
+- [x] **Final Frontend Production Build:** `tsc -b && vite build` verified.

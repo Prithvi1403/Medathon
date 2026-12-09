@@ -4,6 +4,7 @@ import type {
   AssessmentItem,
   BrainTwinInfo,
   ClinicianReviewItem,
+  ComparisonResponse,
   FrameAssessmentResponse,
   HealthStatus,
   ImagingStudy,
@@ -11,6 +12,7 @@ import type {
   MriSliceResponse,
   PatientCase,
   PatientCaseDetail,
+  ReviewableSegmentation,
   StudyMetadataResponse,
   TimelineEventItem,
   UltrasoundAdaptersResponse,
@@ -84,15 +86,25 @@ export const api = {
     (await apiClient.get<FrameAssessmentResponse>("/assessment/frames")).data,
   getReviews: async (): Promise<ClinicianReviewItem[]> =>
     (await apiClient.get<ClinicianReviewItem[]>("/review")).data,
+  getReviewableSegmentations: async (): Promise<ReviewableSegmentation[]> =>
+    (await apiClient.get<ReviewableSegmentation[]>("/review/segmentations")).data,
   submitReview: async (payload: {
     segmentation_id: number;
     decision: string;
     reviewer_name: string;
+    case_id?: number | null;
+    source_image?: string;
+    frame_id?: string;
+    model_version?: string;
     original_ai_summary: string;
+    clinician_edits_summary?: string;
+    edited_mask_base64?: string;
     clinician_notes: string;
     spatial_mapping_approved: boolean;
   }): Promise<ClinicianReviewItem> =>
     (await apiClient.post<ClinicianReviewItem>("/review", payload)).data,
+  getComparison: async (caseId: number | string): Promise<ComparisonResponse> =>
+    (await apiClient.get<ComparisonResponse>(`/comparison/${caseId}`)).data,
   getTimeline: async (): Promise<TimelineEventItem[]> =>
     (await apiClient.get<TimelineEventItem[]>("/timeline")).data,
 };

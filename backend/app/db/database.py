@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from typing import Generator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
 
 from app.core.config import settings
@@ -32,3 +32,24 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def ensure_schema_migrations() -> None:
+    """Idempotently add Phase 8 audit columns to existing SQLite clinician_reviews table."""
+    new_cols = [
+        ("case_id", "INTEGER"),
+        ("source_image", "VARCHAR(256)"),
+        ("frame_id", "VARCHAR(128)"),
+        ("model_version", "VARCHAR(64)"),
+        ("review_status", "VARCHAR(32) DEFAULT 'reviewed'"),
+        ("clinician_edits_summary", "TEXT DEFAULT ''"),
+        ("clinician_adjusted_mask_path", "VARCHAR(512)"),
+    ]
+    with engine.begin() as conn:
+        existing = {
+            row[1] for row in conn.execute(text("PRAGMA table_info(clinician_reviews)")).fetchall()
+        }
+        for col_name, col_type in new_cols:
+            if col_name not in existing:
+                conn.execute(text(f"ALTER TABLE clinician_reviews ADD COLUMN {col_name} {col_type}"))
+

@@ -81,7 +81,13 @@ class ClinicianReviewCreate(BaseModel):
     segmentation_id: int
     decision: str
     reviewer_name: str
+    case_id: Optional[int] = None
+    source_image: Optional[str] = None
+    frame_id: Optional[str] = None
+    model_version: Optional[str] = None
     original_ai_summary: str = ""
+    clinician_edits_summary: str = ""
+    edited_mask_base64: Optional[str] = None
     clinician_notes: str = ""
     spatial_mapping_approved: bool = False
 
@@ -89,9 +95,16 @@ class ClinicianReviewCreate(BaseModel):
 class ClinicianReviewOut(ORMBase):
     id: int
     segmentation_id: int
+    case_id: Optional[int] = None
+    source_image: Optional[str] = None
+    frame_id: Optional[str] = None
+    model_version: Optional[str] = None
     decision: str
+    review_status: str = "reviewed"
     reviewer_name: str
     original_ai_summary: str
+    clinician_edits_summary: str = ""
+    clinician_adjusted_mask_path: Optional[str] = None
     clinician_notes: str
     spatial_mapping_approved: bool
     reviewed_at: datetime

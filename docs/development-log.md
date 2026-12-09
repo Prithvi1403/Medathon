@@ -64,3 +64,15 @@
   - Added `FrameAssessment` ORM model (`models.py`), integrated with `process_ultrasound_frame` (`processor.py`), and added `GET /api/assessment/frames` (`assessment.py`).
   - Upgraded `AssessmentPage.tsx` with the Latest Frame Assessment Panel, Temporal Comparison table, and clinical caveats.
 
+## 2026-12-10 — Phase 8: Clinician Review & Multimodal Comparison
+- **Clinician Review & Audit (`review.py`, `models.py`, `database.py`):**
+  - Added audit columns (`case_id`, `source_image`, `frame_id`, `model_version`, `review_status`, `clinician_edits_summary`, `clinician_adjusted_mask_path`) with idempotent SQLite migration.
+  - Preserved original AI masks untouched; saved clinician brush/eraser mask adjustments separately under `data/segmentations/clinician_edits/`.
+- **Spatial Registration & Comparison (`registration.py`, `comparison.py`, `ComparisonPage.tsx`):**
+  - Implemented SimpleITK 3D rigid mutual-information registration (`register_3d_volumes_sitk`) and explicit 2D iUS pose guard (`assess_mri_us_spatial_correspondence`).
+  - Built side-by-side MRI–Ultrasound Comparison workspace with case switching and 3D Brain Twin update guard.
+
+## 2026-12-10 — Phase 9: Complete Integration & Final Demonstration
+- **Timeline & Navigation:** Wired `3d_model_loaded`, `ultrasound_input_started`, `prediction_reviewed`, `segmentation_edited`, and `assessment_approved` events into SQLite; upgraded `TimelinePage.tsx` with case filtering, chronological ordering, and module links.
+- **Verification:** `pytest` passed 14/14 tests (`26.91s`) including `test_phase9_e2e.py`; `tsc -b && vite build` passed.
+

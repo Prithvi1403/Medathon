@@ -72,9 +72,18 @@ Status Legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Block
 | `FrameAssessment` DB persistence & `/api/assessment/frames` API | Tested | Connected to WebSocket `process_ultrasound_frame` |
 | Tumour Assessment Panel & Temporal Comparison UI | Implemented | `frontend/src/pages/AssessmentPage.tsx`; verified in TypeScript/Vite build |
 
-## Future Phases
-| Phase | Status | Notes |
+## Phase 8 — Clinician Review & Multimodal Comparison
+| Item | Status | Notes |
 |---|---|---|
-| Phase 3: Ultrasound Input Adapters & Playback | Not started | |
-| Phase 4: Dedicated MRI & Ultrasound AI Pipelines | Not started | |
-| Phase 5: Tumour Assessment, Comparison & Clinician Review | Not started | |
+| Clinician Accept / Edit / Reject / Flag & separate mask-edit storage | Tested | `backend/app/api/routers/review.py` |
+| Full Audit History schema & SQLite migration | Tested | `ClinicianReview` in `models.py` + `ensure_schema_migrations()` |
+| Interactive HTML5 Canvas mask editor & Audit History table | Implemented | `frontend/src/pages/ReviewPage.tsx`; verified in TypeScript/Vite build |
+| SimpleITK 3D registration & 2D spatial correspondence guard | Tested | `backend/app/imaging/registration.py` |
+| MRI–Ultrasound side-by-side comparison API & UI | Tested | `comparison.py` & `ComparisonPage.tsx` |
+## Phase 9 — Complete Integration & Final Demonstration
+| Item | Status | Notes |
+|---|---|---|
+| Full surgical timeline event recording & chronological navigation UI | Tested | `TimelinePage.tsx`, `brain_twin.py`, `ultrasound_ws.py`, `review.py` |
+| 14-step `TT-001` end-to-end integration test (`test_phase9_e2e.py`) | Tested | All 14 pytest tests pass (`26.91s`) |
+| Final `README.md`, architecture, dataset, AI & limitations docs | Implemented | Updated across `README.md` and `docs/` |
+| Automated live Chrome DevTools inspection | Blocked | `DevToolsActivePort` not enabled on host Chrome |

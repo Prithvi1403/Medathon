@@ -68,12 +68,72 @@ export interface AssessmentItem {
 export interface ClinicianReviewItem {
   id: number;
   segmentation_id: number;
+  case_id: number | null;
+  source_image: string | null;
+  frame_id: string | null;
+  model_version: string | null;
   decision: string;
+  review_status: string;
   reviewer_name: string;
   original_ai_summary: string;
+  clinician_edits_summary: string;
+  clinician_adjusted_mask_path: string | null;
   clinician_notes: string;
   spatial_mapping_approved: boolean;
   reviewed_at: string;
+}
+
+export interface ReviewableSegmentation {
+  segmentation_id: number;
+  case_id: number | null;
+  modality: string;
+  sequence_name: string;
+  source_image: string;
+  model_name: string;
+  model_version: string;
+  inference_type: string;
+  suspected_region_detected: boolean;
+  review_status: string;
+  mask_file_path: string | null;
+  created_at: string;
+}
+
+export interface ComparisonResponse {
+  case_id: number;
+  case_code: string;
+  display_name: string;
+  is_synthetic: boolean;
+  data_source: string;
+  mri: {
+    study_id: number;
+    sequence_name: string;
+    dimensions: string | null;
+    voxel_spacing_mm: string | null;
+    image_png_base64: string;
+    overlay_png_base64: string | null;
+    segmentation_type: string | null;
+  } | null;
+  ultrasound: {
+    study_id: number;
+    sequence_name: string;
+    dimensions: string | null;
+    image_png_base64: string;
+    overlay_png_base64: string | null;
+    segmentation_type: string | null;
+  } | null;
+  registration: {
+    status: string;
+    spatial_correspondence_established: boolean;
+    quality: string;
+    reason: string;
+  };
+  twin_3d_update_permitted: boolean;
+  measurements: {
+    latest_ius_pixel_area: number | null;
+    latest_ius_dimensions: string | null;
+    latest_ius_quality: string | null;
+    case_assessments_count: number;
+  };
 }
 
 export interface TimelineEventItem {

@@ -124,9 +124,16 @@ class ClinicianReview(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     segmentation_id: Mapped[int] = mapped_column(ForeignKey("segmentations.id"), index=True)
+    case_id: Mapped[Optional[int]] = mapped_column(ForeignKey("patient_cases.id"), nullable=True, index=True)
+    source_image: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    frame_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    model_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     decision: Mapped[str] = mapped_column(String(32))  # accept | edit | reject | flag
+    review_status: Mapped[str] = mapped_column(String(32), default="reviewed")
     reviewer_name: Mapped[str] = mapped_column(String(128))
     original_ai_summary: Mapped[str] = mapped_column(Text, default="")
+    clinician_edits_summary: Mapped[str] = mapped_column(Text, default="")
+    clinician_adjusted_mask_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     clinician_notes: Mapped[str] = mapped_column(Text, default="")
     spatial_mapping_approved: Mapped[bool] = mapped_column(Boolean, default=False)
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

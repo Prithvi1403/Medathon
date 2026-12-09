@@ -6,6 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.config import settings
 from app.db.database import SessionLocal
+from app.db.models import PatientCase, TimelineEvent
 from app.ultrasound_input.processor import process_ultrasound_frame
 from app.ultrasound_input.simulated import SimulatedInputAdapter
 
@@ -90,6 +91,22 @@ async def ultrasound_stream_ws(websocket: WebSocket) -> None:
                 state["run_ai"] = bool(msg.get("run_ai", state["run_ai"]))
                 state["playing"] = True
                 state["paused"] = False
+                db = SessionLocal()
+                try:
+                    tt = db.query(PatientCase).filter(PatientCase.case_code == "TT-001").first()
+                    if tt:
+                        db.add(
+                            TimelineEvent(
+                                case_id=tt.id,
+                                event_type="ultrasound_input_started",
+                                title="Simulated Ultrasound Input Started",
+                                description=f"Sequence {adapter._active_sequence_id} started at {state['speed']}x.",
+                                actor="SimulatedInputAdapter",
+                            )
+                        )
+                        db.commit()
+                finally:
+                    db.close()
             elif action == "pause":
                 state["paused"] = True
             elif action == "resume":
