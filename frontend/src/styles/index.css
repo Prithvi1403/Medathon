@@ -3,12 +3,47 @@
 @tailwind utilities;
 
 @layer base {
+  :root,
+  html.dark {
+    --clinical-bg: 7 11 20;
+    --clinical-surface: 13 20 34;
+    --clinical-panel: 17 26 44;
+    --clinical-elevated: 22 34 56;
+    --clinical-border: 30 45 69;
+    --clinical-border-strong: 43 63 94;
+    --clinical-cyan: 34 211 238;
+    --clinical-blue: 59 130 246;
+    --clinical-text: 230 237 247;
+    --clinical-muted: 139 155 180;
+    --clinical-subtle: 93 111 138;
+    --clinical-success: 16 185 129;
+    --clinical-warning: 245 158 11;
+    --clinical-danger: 239 68 68;
+  }
+
+  html.light {
+    --clinical-bg: 241 245 249;
+    --clinical-surface: 255 255 255;
+    --clinical-panel: 248 250 252;
+    --clinical-elevated: 226 232 240;
+    --clinical-border: 203 213 225;
+    --clinical-border-strong: 148 163 184;
+    --clinical-cyan: 8 145 178;
+    --clinical-blue: 37 99 235;
+    --clinical-text: 15 23 42;
+    --clinical-muted: 71 85 105;
+    --clinical-subtle: 100 116 139;
+    --clinical-success: 5 150 105;
+    --clinical-warning: 217 119 6;
+    --clinical-danger: 220 38 38;
+  }
+
   html,
   body,
   #root {
     height: 100%;
-    background-color: #070b14;
-    color: #e6edf7;
+    background-color: rgb(var(--clinical-bg));
+    color: rgb(var(--clinical-text));
   }
 
   /* Subtle clinical scrollbars */
@@ -17,13 +52,13 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #070b14;
+    background: rgb(var(--clinical-bg));
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e2d45;
+    background: rgb(var(--clinical-border));
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #2b3f5e;
+    background: rgb(var(--clinical-border-strong));
   }
 }
