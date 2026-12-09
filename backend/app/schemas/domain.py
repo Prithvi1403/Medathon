@@ -14,10 +14,12 @@ class PatientCaseCreate(BaseModel):
     display_name: str
     age_years: Optional[int] = None
     sex: Optional[str] = None
+    scan_date: Optional[str] = None
     clinical_summary: str = ""
     primary_region: str = "Unspecified"
-    data_source: str = "SYNTHETIC_DEMO"
-    is_synthetic: bool = True
+    status: str = "active"
+    data_source: str = "CLINICAL_UPLOAD"
+    is_synthetic: bool = False
 
 
 class PatientCaseOut(ORMBase):
@@ -26,9 +28,11 @@ class PatientCaseOut(ORMBase):
     display_name: str
     age_years: Optional[int]
     sex: Optional[str]
+    scan_date: Optional[str] = None
     clinical_summary: str
     primary_region: str
     status: str
+    review_status: str = "unreviewed"
     data_source: str
     is_synthetic: bool
     created_at: datetime
@@ -40,6 +44,11 @@ class ImagingStudyOut(ORMBase):
     modality: str
     sequence_name: str
     file_path: Optional[str]
+    original_file_path: Optional[str] = None
+    file_format: Optional[str] = None
+    processing_status: str = "ready"
+    orientation: Optional[str] = None
+    origin_mm: Optional[str] = None
     spatial_calibrated: bool
     voxel_spacing_mm: Optional[str]
     dimensions: Optional[str]

@@ -200,7 +200,83 @@ def list_input_adapters() -> dict:
                 "status": "interface_only",
                 "description": "Future OEM ultrasound probe SDK integration interface.",
             },
+            {
+                "name": "OpenIGTLinkInputAdapter",
+                "status": "interface_only",
+                "description": "Future OpenIGTLink live ultrasound video & probe tracking interface.",
+            },
         ],
+    }
+
+
+class BaselineComparisonCreate(BaseModel):
+    baseline_sequence_id: str
+    baseline_frame_index: int
+    comparison_sequence_id: str
+    comparison_frame_index: int
+    reviewer_name: str
+    notes: str = ""
+
+
+@router.get("/frame-snapshot/{sequence_id}/{frame_index}")
+def get_ultrasound_frame_snapshot(sequence_id: str, frame_index: int) -> dict:
+    """Load a single frame snapshot + expert annotation using the bounded LRU cache."""
+    from app.ai.ultrasound.quality import assess_ultrasound_quality
+    from app.ultrasound_input.processor import get_cached_display_pair
+    from app.ultrasound_input.simulated import SimulatedInputAdapter
+
+    sim = SimulatedInputAdapter(Path(settings.DATA_DIR))
+    sim.select_sequence(sequence_id)
+    frame = sim.read_frame(frame_index)
+    prep, cache_hit = get_cached_display_pair(frame.image_path, frame.expert_mask_path)
+    quality = assess_ultrasound_quality(prep["raw"])
+    return {
+        "sequence_id": sequence_id,
+        "frame_index": frame_index,
+        "file_name": frame.image_path.name,
+        "is_synthetic": frame.is_synthetic,
+        "dataset_name": frame.dataset_name,
+        "dimensions_px": prep["orig_dimensions_px"],
+        "image_quality": quality["image_quality"],
+        "cache_hit": cache_hit,
+        "original_png_base64": prep["display_png_base64"],
+        "expert_available": prep["expert_available"],
+        "expert_pixel_area": prep["expert_pixel_area"],
+        "expert_mask_png_base64": prep["expert_mask_png_base64"],
+        "expert_contour_png_base64": prep["expert_contour_png_base64"],
+    }
+
+
+@router.post("/baseline-comparison", status_code=status.HTTP_201_CREATED)
+def save_baseline_comparison(
+    payload: BaselineComparisonCreate,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Save a Baseline vs. Comparison record and log to the surgical timeline."""
+    from app.db.models import PatientCase
+
+    case = db.query(PatientCase).filter(PatientCase.case_code == "TT-001").first()
+    if case:
+        db.add(
+            TimelineEvent(
+                case_id=case.id,
+                event_type="baseline_vs_comparison_saved",
+                title="Baseline vs. Cavity Comparison Saved",
+                description=(
+                    f"Baseline: {payload.baseline_sequence_id} F{payload.baseline_frame_index + 1} vs "
+                    f"{payload.comparison_sequence_id} F{payload.comparison_frame_index + 1}. "
+                    f"Notes: {payload.notes or 'None'}"
+                ),
+                actor=payload.reviewer_name,
+            )
+        )
+        db.commit()
+    return {
+        "saved": True,
+        "baseline": f"{payload.baseline_sequence_id}#{payload.baseline_frame_index + 1}",
+        "comparison": f"{payload.comparison_sequence_id}#{payload.comparison_frame_index + 1}",
+        "caveat": "Independent frames do not prove residual cancer or successful tumour removal.",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 

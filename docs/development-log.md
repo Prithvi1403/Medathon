@@ -82,3 +82,12 @@
 - **Stage 5–8 (PBR Viewer, Surgical Tools & MPR Sync):** Added `SurgicalScene.tsx` (`MeshPhysicalMaterial`, hemisphere + directional lighting, 6 anatomical camera presets, 3 view modes, clipping planes synced to Axial/Coronal/Sagittal MRI via `/api/mri/studies/{id}/mpr`, 3D point-to-point distance measurement in mm, orientation gizmo, and GPU resource disposal).
 - **Verification:** `pytest` passed 15/15 tests (`46.22s`).
 
+## 2026-12-10 — Resource-Efficient Advanced Surgical Imaging Upgrade
+- **Phase A Audit:** Created `docs/resource-and-implementation-audit.md` (`7.36 MB` `data/`, no trained checkpoints, 12 authentic BraTioUS frames).
+- **Phase B–I Implementation:**
+  - Added bounded LRU frame cache (`MAX_CACHED_FRAMES = 16`) in `processor.py`.
+  - Added `Blended` reference annotation mode and explicit untrained-AI guard in `IntraoperativePage.tsx`.
+  - Added Baseline vs. Cavity Comparison (`Pin Baseline`, side-by-side view, `POST /api/ultrasound/baseline-comparison`, timeline event).
+  - Added `OpenIGTLinkInputAdapter` interface stub (`openigtl.py`).
+  - Benchmarked latency (`364.68 ms` cold mean, `121.56 ms` warm cache-hit mean) and documented in `docs/resource-usage.md`, `docs/advanced-imaging-upgrade.md`, and `docs/dataset-provenance.md`.
+

@@ -3,6 +3,7 @@ import type {
   AIModelInfo,
   AssessmentItem,
   BrainTwinInfo,
+  CaseSummaryItem,
   ClinicianReviewItem,
   ComparisonResponse,
   FrameAssessmentResponse,
@@ -43,8 +44,50 @@ export function getApiErrorMessage(err: unknown): string {
 export const api = {
   getHealth: async (): Promise<HealthStatus> => (await apiClient.get<HealthStatus>("/health")).data,
   getCases: async (): Promise<PatientCase[]> => (await apiClient.get<PatientCase[]>("/cases")).data,
+  getCasesSummary: async (): Promise<CaseSummaryItem[]> =>
+    (await apiClient.get<CaseSummaryItem[]>("/cases/summary")).data,
   getCaseDetail: async (caseId: number | string): Promise<PatientCaseDetail> =>
     (await apiClient.get<PatientCaseDetail>(`/cases/${caseId}`)).data,
+  deleteCase: async (caseId: number): Promise<{ deleted: boolean }> =>
+    (await apiClient.delete<{ deleted: boolean }>(`/cases/${caseId}`)).data,
+  uploadPreopMri: async (
+    caseId: number | string,
+    sequenceName: string,
+    files: FileList | File[],
+    onProgress?: (pct: number) => void
+  ): Promise<{ study: ImagingStudy; processing_status: string }> => {
+    const form = new FormData();
+    form.append("sequence_name", sequenceName);
+    Array.from(files).forEach((f) => form.append("files", f));
+    return (
+      await apiClient.post(`/mri/cases/${caseId}/upload`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+        onUploadProgress: (ev) => {
+          if (onProgress && ev.total) {
+            onProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        },
+      })
+    ).data;
+  },
+  importMriMask: async (
+    studyId: number,
+    maskFile: File
+  ): Promise<{ segmentation_id: number; shape: number[] }> => {
+    const form = new FormData();
+    form.append("mask_file", maskFile);
+    return (
+      await apiClient.post(`/mri/studies/${studyId}/import-mask`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
+      })
+    ).data;
+  },
+  reconstruct3dFromStudy: async (
+    studyId: number
+  ): Promise<{ case_id: number; case_code: string; file_name: string }> =>
+    (await apiClient.post(`/mri/studies/${studyId}/reconstruct-3d`, {}, { timeout: 120000 })).data,
   getMriMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
     (await apiClient.get<StudyMetadataResponse>(`/mri/studies/${studyId}/metadata`)).data,
   getMriSlice: async (studyId: number, sliceIdx: number): Promise<MriSliceResponse> =>
@@ -52,11 +95,18 @@ export const api = {
   getMriMpr: async (
     studyId: number,
     plane: "axial" | "coronal" | "sagittal",
-    idx?: number
+    idx?: number,
+    windowCenter?: number,
+    windowWidth?: number
   ): Promise<MriMprResponse> =>
     (
       await apiClient.get<MriMprResponse>(`/mri/studies/${studyId}/mpr`, {
-        params: idx !== undefined ? { plane, idx } : { plane },
+        params: {
+          plane,
+          ...(idx !== undefined ? { idx } : {}),
+          ...(windowCenter !== undefined ? { window_center: windowCenter } : {}),
+          ...(windowWidth !== undefined ? { window_width: windowWidth } : {}),
+        },
       })
     ).data,
   runMriSegmentation: async (studyId: number): Promise<MriSegmentationResult> =>
@@ -85,8 +135,11 @@ export const api = {
     display_name: string;
     age_years?: number;
     sex?: string;
+    scan_date?: string;
     clinical_summary?: string;
     primary_region?: string;
+    is_synthetic?: boolean;
+    data_source?: string;
   }): Promise<PatientCase> => (await apiClient.post<PatientCase>("/cases", payload)).data,
   getImagingStudies: async (): Promise<ImagingStudy[]> =>
     (await apiClient.get<ImagingStudy[]>("/imaging/studies")).data,
@@ -118,6 +171,33 @@ export const api = {
     clinician_adjusted_mask_path: string | null;
     timestamp: string;
   }> => (await apiClient.post("/ultrasound/annotation", payload)).data,
+  getUltrasoundFrameSnapshot: async (
+    sequenceId: string,
+    frameIndex: number
+  ): Promise<{
+    sequence_id: string;
+    frame_index: number;
+    file_name: string;
+    is_synthetic: boolean;
+    dataset_name: string;
+    dimensions_px: string;
+    image_quality: string;
+    cache_hit: boolean;
+    original_png_base64: string;
+    expert_available: boolean;
+    expert_pixel_area: number | null;
+    expert_mask_png_base64: string | null;
+    expert_contour_png_base64: string | null;
+  }> => (await apiClient.get(`/ultrasound/frame-snapshot/${sequenceId}/${frameIndex}`)).data,
+  saveBaselineComparison: async (payload: {
+    baseline_sequence_id: string;
+    baseline_frame_index: number;
+    comparison_sequence_id: string;
+    comparison_frame_index: number;
+    reviewer_name: string;
+    notes: string;
+  }): Promise<{ saved: boolean; caveat: string; timestamp: string }> =>
+    (await apiClient.post("/ultrasound/baseline-comparison", payload)).data,
   getAiModels: async (): Promise<AIModelInfo[]> =>
     (await apiClient.get<AIModelInfo[]>("/ai/models")).data,
   getAssessments: async (): Promise<AssessmentItem[]> =>

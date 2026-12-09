@@ -35,21 +35,35 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def ensure_schema_migrations() -> None:
-    """Idempotently add Phase 8 audit columns to existing SQLite clinician_reviews table."""
-    new_cols = [
-        ("case_id", "INTEGER"),
-        ("source_image", "VARCHAR(256)"),
-        ("frame_id", "VARCHAR(128)"),
-        ("model_version", "VARCHAR(64)"),
-        ("review_status", "VARCHAR(32) DEFAULT 'reviewed'"),
-        ("clinician_edits_summary", "TEXT DEFAULT ''"),
-        ("clinician_adjusted_mask_path", "VARCHAR(512)"),
-    ]
+    """Idempotently add Phase 8 & Preoperative Upload columns to existing SQLite tables."""
+    migrations = {
+        "clinician_reviews": [
+            ("case_id", "INTEGER"),
+            ("source_image", "VARCHAR(256)"),
+            ("frame_id", "VARCHAR(128)"),
+            ("model_version", "VARCHAR(64)"),
+            ("review_status", "VARCHAR(32) DEFAULT 'reviewed'"),
+            ("clinician_edits_summary", "TEXT DEFAULT ''"),
+            ("clinician_adjusted_mask_path", "VARCHAR(512)"),
+        ],
+        "patient_cases": [
+            ("scan_date", "VARCHAR(32)"),
+            ("review_status", "VARCHAR(32) DEFAULT 'unreviewed'"),
+        ],
+        "imaging_studies": [
+            ("original_file_path", "VARCHAR(512)"),
+            ("file_format", "VARCHAR(32)"),
+            ("processing_status", "VARCHAR(64) DEFAULT 'ready'"),
+            ("orientation", "VARCHAR(16)"),
+            ("origin_mm", "VARCHAR(64)"),
+        ],
+    }
     with engine.begin() as conn:
-        existing = {
-            row[1] for row in conn.execute(text("PRAGMA table_info(clinician_reviews)")).fetchall()
-        }
-        for col_name, col_type in new_cols:
-            if col_name not in existing:
-                conn.execute(text(f"ALTER TABLE clinician_reviews ADD COLUMN {col_name} {col_type}"))
+        for table, cols in migrations.items():
+            existing = {
+                row[1] for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+            }
+            for col_name, col_type in cols:
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}"))
 

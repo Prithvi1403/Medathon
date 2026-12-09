@@ -1,5 +1,8 @@
 """Hardware-agnostic ultrasound frame processor supporting Expert Reference Masks & Optional AI."""
 
+from collections import OrderedDict
+import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -17,6 +20,32 @@ from app.assessment_engine.engine import assess_2d_mask
 from app.core.config import settings
 from app.db.models import Assessment, FrameAssessment, PatientCase
 from app.ultrasound_input.base import UltrasoundFrame
+
+
+MAX_CACHED_FRAMES = int(os.environ.get("TUMORTWIN_FRAME_CACHE_SIZE", "16"))
+_FRAME_CACHE: "OrderedDict[tuple[str, str], Dict[str, Any]]" = OrderedDict()
+_CACHE_LOCK = threading.Lock()
+
+
+def get_cached_display_pair(
+    image_path: Path,
+    mask_path: Optional[Path],
+    max_width: int = 768,
+) -> tuple[Dict[str, Any], bool]:
+    """Return display pair from bounded LRU cache, loading from disk on cache miss."""
+    key = (str(image_path), str(mask_path or ""))
+    with _CACHE_LOCK:
+        if key in _FRAME_CACHE:
+            _FRAME_CACHE.move_to_end(key)
+            return _FRAME_CACHE[key], True
+
+    computed = _prepare_display_pair(image_path, mask_path, max_width=max_width)
+    with _CACHE_LOCK:
+        _FRAME_CACHE[key] = computed
+        _FRAME_CACHE.move_to_end(key)
+        while len(_FRAME_CACHE) > max(1, MAX_CACHED_FRAMES):
+            _FRAME_CACHE.popitem(last=False)
+    return computed, False
 
 
 def _prepare_display_pair(
@@ -101,7 +130,7 @@ def process_ultrasound_frame(
     data_dir = Path(settings.DATA_DIR)
     cfg = UltrasoundSegmentationConfig()
 
-    prep_disp = _prepare_display_pair(frame.image_path, frame.expert_mask_path)
+    prep_disp, cache_hit = get_cached_display_pair(frame.image_path, frame.expert_mask_path)
     quality = assess_ultrasound_quality(prep_disp["raw"])
 
     ai_available = cfg.default_checkpoint_path(data_dir).exists()
@@ -214,6 +243,7 @@ def process_ultrasound_frame(
         "dimensions_px": prep_disp["orig_dimensions_px"],
         "pixel_spacing_status": "Uncalibrated (2D image)",
         "processing_status": "completed",
+        "cache_hit": cache_hit,
         "processing_time_ms": ai_duration_ms,
         "quality": quality,
         "expert_annotation": {

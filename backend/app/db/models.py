@@ -24,7 +24,9 @@ class PatientCase(Base):
     sex: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     clinical_summary: Mapped[str] = mapped_column(Text, default="")
     primary_region: Mapped[str] = mapped_column(String(128), default="Unspecified")
+    scan_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="active")
+    review_status: Mapped[str] = mapped_column(String(32), default="unreviewed")
     data_source: Mapped[str] = mapped_column(String(64), default="SYNTHETIC_DEMO")
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -44,6 +46,11 @@ class ImagingStudy(Base):
     modality: Mapped[str] = mapped_column(String(32), index=True)  # MRI | ULTRASOUND
     sequence_name: Mapped[str] = mapped_column(String(64))  # e.g., T1c, FLAIR, iUS-2D
     file_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    original_file_path: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    file_format: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    processing_status: Mapped[str] = mapped_column(String(64), default="ready")
+    orientation: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    origin_mm: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     spatial_calibrated: Mapped[bool] = mapped_column(Boolean, default=False)
     voxel_spacing_mm: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     dimensions: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

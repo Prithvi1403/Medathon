@@ -14,12 +14,33 @@ export interface PatientCase {
   display_name: string;
   age_years: number | null;
   sex: string | null;
+  scan_date?: string | null;
   clinical_summary: string;
   primary_region: string;
   status: string;
+  review_status?: string;
   data_source: string;
   is_synthetic: boolean;
   created_at: string;
+}
+
+export interface CaseSummaryItem {
+  id: number;
+  case_code: string;
+  display_name: string;
+  age_years: number | null;
+  sex: string | null;
+  scan_date: string | null;
+  primary_region: string;
+  status: string;
+  review_status: string;
+  data_source: string;
+  is_synthetic: boolean;
+  created_at: string;
+  sequences: string[];
+  processing_status: string;
+  segmentation_status: string;
+  has_3d_model: boolean;
 }
 
 export interface ImagingStudy {
@@ -28,6 +49,11 @@ export interface ImagingStudy {
   modality: string;
   sequence_name: string;
   file_path: string | null;
+  original_file_path?: string | null;
+  file_format?: string | null;
+  processing_status?: string;
+  orientation?: string | null;
+  origin_mm?: string | null;
   spatial_calibrated: boolean;
   voxel_spacing_mm: string | null;
   dimensions: string | null;
@@ -211,6 +237,9 @@ export interface MriMprResponse {
   plane: "axial" | "coronal" | "sagittal";
   slice_idx: number;
   max_slices: number;
+  orientation?: string;
+  intensity_min?: number;
+  intensity_max?: number;
   mri_png_base64: string;
   overlay_png_base64: string | null;
 }

@@ -20,10 +20,25 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { api, getApiErrorMessage } from "../services/api";
-import type { UltrasoundAdaptersResponse } from "../types/api";
+import type { PatientCase, UltrasoundAdaptersResponse } from "../types/api";
 import { Badge, Button, Card, StatusIndicator } from "../components/ui";
 
-type DisplayMode = "original" | "overlay" | "contour" | "mask_only" | "side_by_side";
+type DisplayMode = "original" | "overlay" | "blended" | "contour" | "mask_only" | "side_by_side";
+
+interface BaselineSnapshot {
+  sequence_id: string;
+  frame_index: number;
+  file_name: string;
+  is_synthetic: boolean;
+  dataset_name: string;
+  dimensions_px: string;
+  image_quality: string;
+  original_png_base64: string;
+  expert_available: boolean;
+  expert_pixel_area: number | null;
+  expert_mask_png_base64: string | null;
+  expert_contour_png_base64: string | null;
+}
 
 interface WsFramePayload {
   type: "frame_update";
@@ -82,6 +97,8 @@ export const IntraoperativePage: React.FC = () => {
   const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [wsError, setWsError] = useState<string | null>(null);
   const [adapters, setAdapters] = useState<UltrasoundAdaptersResponse | null>(null);
+  const [preopCases, setPreopCases] = useState<PatientCase[]>([]);
+  const [selectedPreopCaseId, setSelectedPreopCaseId] = useState<number | null>(null);
   const [sequences, setSequences] = useState<SequenceMeta[]>([]);
   const [selectedSeq, setSelectedSeq] = useState("BRATIOUS-001");
 
@@ -115,6 +132,12 @@ export const IntraoperativePage: React.FC = () => {
   const [reviewerName, setReviewerName] = useState("Dr. Demo Clinician");
   const [reviewNotes, setReviewNotes] = useState("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Phase F: Baseline vs. Cavity Comparison state
+  const [baselineSnap, setBaselineSnap] = useState<BaselineSnapshot | null>(null);
+  const [showBaselineCompare, setShowBaselineCompare] = useState(false);
+  const [compareNotes, setCompareNotes] = useState("");
+  const [compareSavedNotice, setCompareSavedNotice] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
 
@@ -165,6 +188,14 @@ export const IntraoperativePage: React.FC = () => {
 
   useEffect(() => {
     api.getUltrasoundAdapters().then(setAdapters).catch(() => {});
+    api
+      .getCases()
+      .then((list) => {
+        setPreopCases(list);
+        const tt = list.find((c) => c.case_code === "TT-001");
+        setSelectedPreopCaseId(tt ? tt.id : list[0]?.id ?? null);
+      })
+      .catch(() => {});
     connectWs();
     return () => wsRef.current?.close();
   }, []);
@@ -280,6 +311,39 @@ export const IntraoperativePage: React.FC = () => {
     }
   };
 
+  const handlePinBaseline = async () => {
+    if (!currentFrame) return;
+    try {
+      const snap = await api.getUltrasoundFrameSnapshot(
+        currentFrame.sequence_id,
+        currentFrame.frame_index
+      );
+      setBaselineSnap(snap);
+      setShowBaselineCompare(true);
+      setCompareSavedNotice(null);
+    } catch (err) {
+      setWsError(getApiErrorMessage(err));
+    }
+  };
+
+  const handleSaveComparison = async () => {
+    if (!baselineSnap || !currentFrame) return;
+    try {
+      const res = await api.saveBaselineComparison({
+        baseline_sequence_id: baselineSnap.sequence_id,
+        baseline_frame_index: baselineSnap.frame_index,
+        comparison_sequence_id: currentFrame.sequence_id,
+        comparison_frame_index: currentFrame.frame_index,
+        reviewer_name: reviewerName,
+        notes: compareNotes,
+      });
+      setCompareSavedNotice(`Saved comparison to Surgical Timeline (${new Date(res.timestamp).toLocaleTimeString()}).`);
+      setCompareNotes("");
+    } catch (err) {
+      setWsError(getApiErrorMessage(err));
+    }
+  };
+
   const origB64 = currentFrame
     ? currentFrame.original_png_base64 ??
       originalCache[`${currentFrame.sequence_id}:${currentFrame.frame_index}`]
@@ -363,15 +427,20 @@ export const IntraoperativePage: React.FC = () => {
                   ))}
                 </select>
                 {currentFrame && (
-                  <a
-                    href={`/api/ultrasound/download/${currentFrame.sequence_id}/${currentFrame.frame_index}`}
-                    download
-                  >
-                    <Button size="sm" variant="secondary">
-                      <Download className="h-3.5 w-3.5" />
-                      Export PNG
+                  <>
+                    <Button size="sm" variant="secondary" onClick={handlePinBaseline}>
+                      Pin Baseline
                     </Button>
-                  </a>
+                    <a
+                      href={`/api/ultrasound/download/${currentFrame.sequence_id}/${currentFrame.frame_index}`}
+                      download
+                    >
+                      <Button size="sm" variant="secondary">
+                        <Download className="h-3.5 w-3.5" />
+                        Export PNG
+                      </Button>
+                    </a>
+                  </>
                 )}
               </div>
             }
@@ -460,16 +529,19 @@ export const IntraoperativePage: React.FC = () => {
                       className="max-h-[440px] w-auto object-contain"
                     />
                   )}
-                  {(displayMode === "overlay" || displayMode === "mask_only") && activeMaskB64 && (
+                  {(displayMode === "overlay" || displayMode === "blended" || displayMode === "mask_only") && activeMaskB64 && (
                     <img
                       src={`data:image/png;base64,${activeMaskB64}`}
                       alt="Segmentation mask"
                       draggable={false}
-                      style={{ opacity: displayMode === "mask_only" ? 1 : overlayOpacity }}
+                      style={{
+                        opacity: displayMode === "mask_only" ? 1 : displayMode === "blended" ? overlayOpacity * 0.55 : overlayOpacity,
+                        mixBlendMode: displayMode === "blended" ? "screen" : "normal",
+                      }}
                       className={`${displayMode === "mask_only" ? "max-h-[440px] w-auto" : "pointer-events-none absolute inset-0 h-full w-full"} object-contain`}
                     />
                   )}
-                  {(displayMode === "overlay" || displayMode === "contour") && activeContourB64 && (
+                  {(displayMode === "overlay" || displayMode === "blended" || displayMode === "contour") && activeContourB64 && (
                     <img
                       src={`data:image/png;base64,${activeContourB64}`}
                       alt="Boundary contour"
@@ -609,6 +681,7 @@ export const IntraoperativePage: React.FC = () => {
                     [
                       ["original", "Original"],
                       ["overlay", "Overlay"],
+                      ["blended", "Blended"],
                       ["contour", "Contour Only"],
                       ["mask_only", "Mask Only"],
                       ["side_by_side", "Side-by-Side"],
@@ -663,6 +736,93 @@ export const IntraoperativePage: React.FC = () => {
               </div>
             </div>
           </Card>
+          {/* Baseline vs. Cavity Comparison Panel (Phase F) */}
+          {showBaselineCompare && baselineSnap && currentFrame && (
+            <Card
+              title="Baseline vs. Comparison View"
+              subtitle="Side-by-side comparison of pinned baseline image and current frame"
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => setShowBaselineCompare(false)}>
+                  Close
+                </Button>
+              }
+            >
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded border border-clinical-border bg-black/80 p-2.5">
+                  <div className="mb-1 flex justify-between font-mono text-[11px] text-clinical-cyan">
+                    <span>BASELINE: {baselineSnap.file_name}</span>
+                    <span>
+                      {baselineSnap.expert_pixel_area
+                        ? `${baselineSnap.expert_pixel_area.toLocaleString()} px²`
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="relative flex h-52 items-center justify-center bg-black">
+                    <img
+                      src={`data:image/png;base64,${baselineSnap.original_png_base64}`}
+                      alt="Baseline"
+                      className="max-h-52 object-contain"
+                    />
+                    {baselineSnap.expert_mask_png_base64 && (
+                      <img
+                        src={`data:image/png;base64,${baselineSnap.expert_mask_png_base64}`}
+                        alt="Baseline mask"
+                        style={{ opacity: 0.55 }}
+                        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded border border-clinical-border bg-black/80 p-2.5">
+                  <div className="mb-1 flex justify-between font-mono text-[11px] text-clinical-warning">
+                    <span>COMPARISON: {currentFrame.file_name}</span>
+                    <span>
+                      {currentFrame.expert_annotation?.pixel_area
+                        ? `${currentFrame.expert_annotation.pixel_area.toLocaleString()} px²`
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="relative flex h-52 items-center justify-center bg-black">
+                    {origB64 && (
+                      <img
+                        src={`data:image/png;base64,${origB64}`}
+                        alt="Comparison"
+                        className="max-h-52 object-contain"
+                      />
+                    )}
+                    {currentFrame.expert_annotation?.mask_png_base64 && (
+                      <img
+                        src={`data:image/png;base64,${currentFrame.expert_annotation.mask_png_base64}`}
+                        alt="Comparison mask"
+                        style={{ opacity: 0.55 }}
+                        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  value={compareNotes}
+                  onChange={(e) => setCompareNotes(e.target.value)}
+                  placeholder="Clinician comparison notes..."
+                  className="flex-1 rounded border border-clinical-borderStrong bg-clinical-bg px-2.5 py-1.5 text-clinical-text"
+                />
+                <Button size="sm" variant="primary" onClick={handleSaveComparison}>
+                  Save Comparison to Timeline
+                </Button>
+              </div>
+              {compareSavedNotice && (
+                <div className="mt-2 text-xs text-clinical-success">{compareSavedNotice}</div>
+              )}
+              <div className="mt-2 rounded border border-clinical-warning/30 bg-clinical-warning/10 p-2 text-[11px] text-clinical-warning">
+                Independent research frames do not necessarily belong to the same surgical operation.
+                Do not infer residual cancer or successful tumour removal from image differences alone.
+              </div>
+            </Card>
+          )}
         </div>
 
         {/* Right Panel: Compact Metadata, Optional AI, Clinician Annotation, 3D Link */}
@@ -816,11 +976,35 @@ export const IntraoperativePage: React.FC = () => {
 
           <Card title="3D Brain Twin & MRI Link" subtitle={`Probe: ${adapters?.active_adapter}`}>
             <div className="space-y-2 text-xs">
+              <div>
+                <label className="mb-1 block text-[11px] text-clinical-muted">
+                  Preoperative Case Context
+                </label>
+                <select
+                  value={selectedPreopCaseId ?? ""}
+                  onChange={(e) => setSelectedPreopCaseId(Number(e.target.value))}
+                  className="w-full rounded border border-clinical-borderStrong bg-clinical-bg px-2 py-1 text-xs text-clinical-text"
+                >
+                  {preopCases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.case_code} — {c.display_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex justify-between">
                 <span className="text-clinical-muted">Registration</span>
-                <Badge tone="warning">Unavailable (2D iUS)</Badge>
+                <Badge tone="warning">Unavailable (Brain Shift / No Pose)</Badge>
               </div>
               <div className="flex flex-col gap-1.5">
+                {selectedPreopCaseId && (
+                  <Link to={`/cases/${selectedPreopCaseId}`}>
+                    <Button size="sm" variant="secondary" className="w-full justify-start">
+                      <Box className="h-3.5 w-3.5" />
+                      Open Preop Case
+                    </Button>
+                  </Link>
+                )}
                 <Link to="/brain-twin">
                   <Button size="sm" variant="secondary" className="w-full justify-start">
                     <Box className="h-3.5 w-3.5" />

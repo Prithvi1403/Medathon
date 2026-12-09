@@ -6,16 +6,20 @@ from pathlib import Path
 from typing import List, Optional
 import nibabel as nib
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from PIL import Image
+import SimpleITK as sitk
 from sqlalchemy.orm import Session
 
 from app.ai.mri.config import MRISegmentationConfig
 from app.ai.mri.model import run_mri_inference
 from app.core.config import settings
+from app.core.logging import logger
 from app.db.database import get_db
-from app.db.models import AIModel, ImagingStudy, Segmentation, TimelineEvent
+from app.db.models import AIModel, ImagingStudy, PatientCase, Segmentation, TimelineEvent
+from app.imaging.mesh_exporter import export_nifti_phantom_to_glb
 from app.imaging.mri_loader import discover_mri_files, load_nifti_volume
+from app.imaging.upload_processor import process_uploaded_imaging, sanitize_token
 from app.schemas.domain import ImagingStudyOut
 
 router = APIRouter(prefix="/mri", tags=["mri"])
@@ -118,9 +122,11 @@ def get_mri_mpr_slice(
     study_id: int,
     plane: str = Query(default="axial", pattern="^(axial|coronal|sagittal)$"),
     idx: Optional[int] = None,
+    window_center: Optional[float] = None,
+    window_width: Optional[float] = None,
     db: Session = Depends(get_db),
 ) -> dict:
-    """Return Axial, Coronal, or Sagittal MRI slice + segmentation overlay PNGs."""
+    """Return Axial, Coronal, or Sagittal MRI slice + segmentation overlay PNGs with Window/Level."""
     study = (
         db.query(ImagingStudy)
         .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
@@ -129,7 +135,8 @@ def get_mri_mpr_slice(
     if not study or not study.file_path or not Path(study.file_path).exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MRI volume file not available")
 
-    vol = np.asarray(nib.load(study.file_path).dataobj, dtype=np.float32)
+    img_nib = nib.load(study.file_path)
+    vol = np.asarray(img_nib.dataobj, dtype=np.float32)
     if vol.ndim == 4:
         vol = vol[..., 0]
 
@@ -146,7 +153,12 @@ def get_mri_mpr_slice(
 
     slc = extract_2d(vol)
     vmin, vmax = float(np.min(vol)), float(np.max(vol))
-    norm = ((slc - vmin) / max(vmax - vmin, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
+    if window_center is not None and window_width is not None and window_width > 0:
+        low = window_center - window_width / 2.0
+        high = window_center + window_width / 2.0
+    else:
+        low, high = vmin, vmax
+    norm = ((slc - low) / max(high - low, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
     img_buf = io.BytesIO()
     Image.fromarray(norm, mode="L").save(img_buf, format="PNG")
     mri_b64 = base64.b64encode(img_buf.getvalue()).decode("ascii")
@@ -176,6 +188,9 @@ def get_mri_mpr_slice(
         "plane": plane,
         "slice_idx": clamped,
         "max_slices": max_slices,
+        "orientation": study.orientation or "".join(nib.aff2axcodes(img_nib.affine)),
+        "intensity_min": round(vmin, 2),
+        "intensity_max": round(vmax, 2),
         "mri_png_base64": mri_b64,
         "overlay_png_base64": overlay_b64,
     }
@@ -270,3 +285,194 @@ def discover_mri_assets() -> dict:
         "synthetic_demo": discover_mri_files(data_dir / "synthetic_demo"),
         "public_datasets": discover_mri_files(data_dir / "public_datasets"),
     }
+
+
+@router.post("/cases/{case_id}/upload")
+async def upload_preoperative_mri(
+    case_id: int,
+    sequence_name: str = Form(default="T1c"),
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Upload NIfTI, NRRD, DICOM series/ZIP, or 2D preview for a patient case."""
+    case = db.query(PatientCase).filter(PatientCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    uploaded_pairs: List[tuple[str, bytes]] = []
+    for f in files:
+        uploaded_pairs.append((f.filename or "upload.bin", await f.read()))
+
+    try:
+        proc = process_uploaded_imaging(
+            data_dir=Path(settings.DATA_DIR),
+            case_code=case.case_code,
+            sequence_name=sequence_name,
+            uploaded_files=uploaded_pairs,
+            is_synthetic=case.is_synthetic,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    study = ImagingStudy(
+        case_id=case.id,
+        modality="MRI",
+        sequence_name=sequence_name,
+        file_path=proc["file_path"],
+        original_file_path=proc["original_file_path"],
+        file_format=proc["file_format"],
+        processing_status=proc["processing_status"],
+        orientation=proc["orientation"],
+        origin_mm=proc["origin_mm"],
+        spatial_calibrated=proc["spatial_calibrated"],
+        voxel_spacing_mm=proc["voxel_spacing_mm"],
+        dimensions=proc["dimensions"],
+        data_source=case.data_source,
+        is_synthetic=case.is_synthetic,
+    )
+    db.add(study)
+    db.flush()
+    db.add(
+        TimelineEvent(
+            case_id=case.id,
+            event_type="mri_loaded",
+            title=f"Preoperative {sequence_name} Uploaded ({proc['file_format']})",
+            description=f"Dimensions: {proc['dimensions']} | Spacing: {proc['voxel_spacing_mm']}",
+            actor="clinician_upload",
+        )
+    )
+    db.commit()
+    db.refresh(study)
+    logger.info("Uploaded MRI study id=%s for case_id=%s format=%s", study.id, case.id, proc["file_format"])
+    return {"study": ImagingStudyOut.model_validate(study).model_dump(), **proc}
+
+
+@router.post("/studies/{study_id}/import-mask")
+async def import_segmentation_mask(
+    study_id: int,
+    mask_file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Import an existing 3D segmentation mask (.nii, .nii.gz, .nrrd) aligned with an MRI study."""
+    study = (
+        db.query(ImagingStudy)
+        .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
+        .first()
+    )
+    if not study or not study.file_path or not Path(study.file_path).exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="3D MRI study volume not found")
+
+    mri_img = nib.load(study.file_path)
+    mri_shape = tuple(int(s) for s in mri_img.shape[:3])
+
+    data_dir = Path(settings.DATA_DIR)
+    seg_dir = data_dir / "segmentations" / "imported"
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = sanitize_token(mask_file.filename or f"study_{study.id}_mask.nii.gz")
+    raw_path = seg_dir / f"study_{study.id}_{safe_name}"
+    raw_path.write_bytes(await mask_file.read())
+
+    if raw_path.suffix.lower() in {".nrrd", ".nhdr"}:
+        sitk_m = sitk.ReadImage(str(raw_path))
+        proc_mask_path = seg_dir / f"study_{study.id}_imported_mask.nii.gz"
+        sitk.WriteImage(sitk_m, str(proc_mask_path))
+    else:
+        proc_mask_path = raw_path
+
+    try:
+        m_img = nib.load(str(proc_mask_path))
+        m_shape = tuple(int(s) for s in m_img.shape[:3])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid segmentation mask file: {exc}") from exc
+
+    if m_shape != mri_shape:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mask dimensions {m_shape} do not match MRI volume dimensions {mri_shape}.",
+        )
+
+    seg = Segmentation(
+        study_id=study.id,
+        model_id=None,
+        inference_type="clinician_imported_mask",
+        mask_file_path=str(proc_mask_path),
+        suspected_region_detected=bool(np.any(np.asarray(m_img.dataobj) > 0)),
+        uncertainty_note="Imported external segmentation mask.",
+        review_status="pending_review",
+    )
+    db.add(seg)
+    db.flush()
+    db.add(
+        TimelineEvent(
+            case_id=study.case_id,
+            event_type="mri_loaded",
+            title=f"Segmentation Mask Imported (Study #{study.id})",
+            description=f"Shape {m_shape} validated against MRI.",
+            actor="clinician_import",
+        )
+    )
+    db.commit()
+    db.refresh(seg)
+    return {"segmentation_id": seg.id, "mask_file_path": seg.mask_file_path, "shape": list(m_shape)}
+
+
+@router.post("/studies/{study_id}/reconstruct-3d")
+def reconstruct_3d_brain_twin_from_study(study_id: int, db: Session = Depends(get_db)) -> dict:
+    """Generate patient-specific 3D Brain Twin GLB ONLY when a valid segmentation exists."""
+    study = (
+        db.query(ImagingStudy)
+        .filter(ImagingStudy.id == study_id, ImagingStudy.modality == "MRI")
+        .first()
+    )
+    if not study or not study.file_path or not Path(study.file_path).exists():
+        raise HTTPException(status_code=404, detail="3D MRI volume not found for this study.")
+
+    latest_seg = (
+        db.query(Segmentation)
+        .filter(Segmentation.study_id == study.id)
+        .order_by(Segmentation.id.desc())
+        .first()
+    )
+    if not latest_seg or not latest_seg.mask_file_path or not Path(latest_seg.mask_file_path).exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot generate 3D Brain Twin: no valid segmentation mask exists for this MRI study.",
+        )
+
+    case = db.query(PatientCase).filter(PatientCase.id == study.case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    data_dir = Path(settings.DATA_DIR)
+    bucket = "synthetic_demo" if case.is_synthetic else "public_datasets"
+    models_dir = data_dir / bucket / sanitize_token(case.case_code) / "models"
+    models_dir.mkdir(parents=True, exist_ok=True)
+    glb_out = models_dir / f"{sanitize_token(case.case_code)}_brain_twin.glb"
+    glb_high = models_dir / f"{sanitize_token(case.case_code)}_brain_twin_high.glb"
+
+    meta = export_nifti_phantom_to_glb(
+        Path(study.file_path),
+        Path(latest_seg.mask_file_path),
+        glb_out,
+        is_synthetic=case.is_synthetic,
+        smooth_iterations=6,
+    )
+    export_nifti_phantom_to_glb(
+        Path(study.file_path),
+        Path(latest_seg.mask_file_path),
+        glb_high,
+        is_synthetic=case.is_synthetic,
+        smooth_iterations=12,
+    )
+
+    db.add(
+        TimelineEvent(
+            case_id=case.id,
+            event_type="3d_model_loaded",
+            title=f"3D Brain Twin Reconstructed ({case.case_code})",
+            description=f"Generated {len(meta['structures'])} 3D structures from Study #{study.id}.",
+            actor="reconstruction_pipeline",
+        )
+    )
+    db.commit()
+    return {"case_id": case.id, "case_code": case.case_code, "file_name": glb_out.name, "structures": meta["structures"]}
