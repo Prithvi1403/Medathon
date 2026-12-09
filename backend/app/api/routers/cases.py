@@ -2,11 +2,11 @@
 
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.database import get_db
 from app.db.models import PatientCase, TimelineEvent
-from app.schemas.domain import PatientCaseCreate, PatientCaseOut
+from app.schemas.domain import PatientCaseCreate, PatientCaseDetailOut, PatientCaseOut
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -16,9 +16,18 @@ def list_cases(db: Session = Depends(get_db)) -> list[PatientCase]:
     return db.query(PatientCase).order_by(PatientCase.id.asc()).all()
 
 
-@router.get("/{case_id}", response_model=PatientCaseOut)
+@router.get("/{case_id}", response_model=PatientCaseDetailOut)
 def get_case(case_id: int, db: Session = Depends(get_db)) -> PatientCase:
-    case = db.query(PatientCase).filter(PatientCase.id == case_id).first()
+    case = (
+        db.query(PatientCase)
+        .options(
+            joinedload(PatientCase.studies),
+            joinedload(PatientCase.assessments),
+            joinedload(PatientCase.timeline_events),
+        )
+        .filter(PatientCase.id == case_id)
+        .first()
+    )
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Case {case_id} not found")
     return case

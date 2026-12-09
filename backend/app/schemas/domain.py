@@ -105,3 +105,10 @@ class TimelineEventOut(ORMBase):
     description: str
     actor: str
     occurred_at: datetime
+
+
+class PatientCaseDetailOut(PatientCaseOut):
+    studies: list[ImagingStudyOut] = []
+    assessments: list[AssessmentOut] = []
+    timeline_events: list[TimelineEventOut] = []
+

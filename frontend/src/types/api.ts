@@ -95,3 +95,23 @@ export interface UltrasoundAdaptersResponse {
     description: string;
   }>;
 }
+
+export interface PatientCaseDetail extends PatientCase {
+  studies: ImagingStudy[];
+  assessments: AssessmentItem[];
+  timeline_events: TimelineEventItem[];
+}
+
+export interface StudyMetadataResponse {
+  study_id: number;
+  data_available: boolean;
+  data_source: string;
+  is_synthetic: boolean;
+  file_name?: string;
+  format?: string;
+  dimensions?: string;
+  voxel_spacing_mm?: string;
+  orientation?: string;
+  message?: string;
+}
+

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AssessmentPage } from "./pages/AssessmentPage";
 import { BrainTwinPage } from "./pages/BrainTwinPage";
+import { CaseDetailPage } from "./pages/CaseDetailPage";
 import { CasesPage } from "./pages/CasesPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -19,6 +20,7 @@ export const App: React.FC = () => {
         <Route element={<AppLayout />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/cases" element={<CasesPage />} />
+          <Route path="/cases/:caseId" element={<CaseDetailPage />} />
           <Route path="/mri" element={<MriWorkspacePage />} />
           <Route path="/brain-twin" element={<BrainTwinPage />} />
           <Route path="/intraoperative" element={<IntraoperativePage />} />

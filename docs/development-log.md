@@ -12,3 +12,16 @@
   - `npm run build` (`tsc -b && vite build`) passed after adding `src/vite-env.d.ts`.
   - Verified live `uvicorn` + `vite` servers and `/api/*` proxy communication.
   - Note: Automated Chrome DevTools browser verification could not connect (`DevToolsActivePort` ENOENT).
+
+## 2026-12-10 — Phase 2: Medical Imaging Data & Demonstration Cases
+- **Dataset Investigation:**
+  - Investigated **BraTS** (`.nii.gz` T1/T1ce/T2/FLAIR, labels 0/1/2/4, Synapse `syn51156910` requiring Synapse account + DUA).
+  - Investigated **BraTioUS** (1,669 2D B-mode `.nii`/`.nii.gz` ioUS frames + masks + `.xlsx` metadata across 142 glioma patients, CC BY 4.0 on Zenodo; independent frames, not paired with BraTS).
+- **Medical Imaging Infrastructure:**
+  - Installed `nibabel`, `pydicom`, `SimpleITK`, `numpy`, `pillow`, and `opencv-python-headless` in `backend/.venv`.
+  - Implemented `backend/app/imaging/mri_loader.py`, `ultrasound_loader.py`, and `demo_assets.py`.
+  - Created synthetic demonstration case `TT-001` (`SYNTHETIC-PT-001`) with valid NIfTI phantom assets stored in `data/synthetic_demo/TT-001/` (separate from `data/public_datasets/`) and indexed in `data/manifests/tt001_manifest.json`.
+- **Frontend & API:**
+  - Added `/api/cases/{case_id}` detail endpoint, `/api/mri/studies/{id}/metadata`, `/api/mri/discover`, `/api/ultrasound/studies/{id}/metadata`, and `/api/ultrasound/manifest`.
+  - Added `CaseDetailPage.tsx` and linked `Open Case` from `CasesPage.tsx`.
+

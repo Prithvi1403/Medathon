@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api, getApiErrorMessage } from "../services/api";
 import type { PatientCase } from "../types/api";
@@ -84,6 +85,17 @@ export const CasesPage: React.FC = () => {
       key: "status",
       header: "Status",
       render: (r) => <Badge tone="neutral">{r.status}</Badge>,
+    },
+    {
+      key: "actions",
+      header: "Overview",
+      render: (r) => (
+        <Link to={`/cases/${r.id}`}>
+          <Button size="sm" variant="primary">
+            Open Case
+          </Button>
+        </Link>
+      ),
     },
   ];
 

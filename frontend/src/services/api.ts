@@ -6,6 +6,8 @@ import type {
   HealthStatus,
   ImagingStudy,
   PatientCase,
+  PatientCaseDetail,
+  StudyMetadataResponse,
   TimelineEventItem,
   UltrasoundAdaptersResponse,
 } from "../types/api";
@@ -32,6 +34,12 @@ export function getApiErrorMessage(err: unknown): string {
 export const api = {
   getHealth: async (): Promise<HealthStatus> => (await apiClient.get<HealthStatus>("/health")).data,
   getCases: async (): Promise<PatientCase[]> => (await apiClient.get<PatientCase[]>("/cases")).data,
+  getCaseDetail: async (caseId: number | string): Promise<PatientCaseDetail> =>
+    (await apiClient.get<PatientCaseDetail>(`/cases/${caseId}`)).data,
+  getMriMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
+    (await apiClient.get<StudyMetadataResponse>(`/mri/studies/${studyId}/metadata`)).data,
+  getUltrasoundMetadata: async (studyId: number): Promise<StudyMetadataResponse> =>
+    (await apiClient.get<StudyMetadataResponse>(`/ultrasound/studies/${studyId}/metadata`)).data,
   createCase: async (payload: {
     case_code: string;
     display_name: string;

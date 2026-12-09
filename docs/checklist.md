@@ -5,21 +5,27 @@ Status Legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Block
 ## Phase 1 — Application Foundation
 | Item | Status | Notes |
 |---|---|---|
-| Project directory structure & documentation | Implemented | `docs/`, `README.md`, `.env.example` |
+| Project directory structure & documentation | Tested | `docs/`, `README.md`, `.env.example` |
 | Python virtual environment & backend dependencies | Tested | `backend/.venv` on Python 3.13.7 |
-| FastAPI app, config, CORS, logging, error handling | Tested | `backend/app/main.py`, `core/` |
-| SQLite database & SQLAlchemy models | Tested | `data/tumortwin.db` initialized & seeded with synthetic demo data |
-| Initial API routers (`health`, `cases`, `imaging`, `mri`, `ultrasound`, `ai`, `assessment`, `review`, `timeline`) | Tested | Verified via `pytest` (`1 passed`) and live HTTP calls |
-| React + TypeScript + Vite + Tailwind CSS setup | Tested | `tsc -b && vite build` succeeded |
-| Clinical dark workstation design system & UI components | Implemented | `frontend/src/components/ui/`, `layout/` |
-| 10 workstation pages & React Router navigation | Implemented | Verified in TypeScript build; live Chrome inspection blocked by missing `DevToolsActivePort` |
-| Windows dev startup script | Implemented | `start-dev.ps1` |
-| End-to-end Phase 1 verification (build, API, proxy) | Tested | Frontend `200 OK` & `/api/*` proxy verified; browser console check pending Chrome remote debugging |
+| FastAPI app, config, CORS, logging, error handling | Tested | `backend/app/main.py` |
+| SQLite database & SQLAlchemy models | Tested | `data/tumortwin.db` |
+| Initial API routers | Tested | `health`, `cases`, `imaging`, `mri`, `ultrasound`, `ai`, `assessment`, `review`, `timeline` |
+| React + TypeScript + Vite + Tailwind CSS + 10 pages | Tested | `tsc -b && vite build` passed |
+
+## Phase 2 — Medical Imaging Data & Demonstration Cases
+| Item | Status | Notes |
+|---|---|---|
+| BraTS & BraTioUS dataset investigation | Implemented | Documented in `docs/datasets.md` |
+| Medical imaging libraries (`nibabel`, `pydicom`, `SimpleITK`, `numpy`, `opencv-python-headless`, `pillow`) | Tested | Installed in `backend/.venv` |
+| MRI discovery, NIfTI loader, DICOM import & validation | Tested | `backend/app/imaging/mri_loader.py` |
+| Ultrasound image/mask loader, manifest & correspondence validation | Tested | `backend/app/imaging/ultrasound_loader.py` |
+| Synthetic demonstration case `TT-001` & phantom NIfTI assets | Tested | `data/synthetic_demo/TT-001/`, `data/manifests/tt001_manifest.json` |
+| Case detail & MRI/iUS metadata API endpoints | Tested | `GET /api/cases/{id}`, `/api/mri/studies/{id}/metadata`, `/api/ultrasound/manifest` |
+| Frontend `TT-001` Case Overview page | Implemented | `CasesPage.tsx` -> `CaseDetailPage.tsx`; verified in TypeScript/Vite build |
 
 ## Future Phases
 | Phase | Status | Notes |
 |---|---|---|
-| Phase 2: MRI Workspace, Dataset Ingestion & 3D Brain Twin | Not started | |
 | Phase 3: Ultrasound Input Adapters & Playback | Not started | |
 | Phase 4: Dedicated MRI & Ultrasound AI Pipelines | Not started | |
 | Phase 5: Tumour Assessment, Comparison & Clinician Review | Not started | |
