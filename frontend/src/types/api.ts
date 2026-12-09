@@ -151,4 +151,42 @@ export interface MriSegmentationResult {
   device: string;
 }
 
+export interface UltrasoundFrameListResponse {
+  case_code: string;
+  is_synthetic: boolean;
+  temporal_type: string;
+  frames: Array<{ frame_index: number; file_name: string }>;
+}
+
+export interface UltrasoundSegmentationResult {
+  frame_index: number;
+  segmentation_id: number | null;
+  review_status: string;
+  model_name: string;
+  model_version: string;
+  device: string;
+  is_trained: boolean;
+  inference_type: string;
+  inference_status: string;
+  processing_time_ms: number;
+  suspected_region_detected: boolean;
+  predicted_foreground_pixels: number;
+  quality: {
+    image_quality: string;
+    quality_flags: string[];
+    contrast_std: number;
+    dynamic_range: number;
+    sharpness_laplacian_var: number;
+  };
+  uncertainty: {
+    mean_predictive_std: number;
+    foreground_predictive_std: number;
+    uncertain_prediction: boolean;
+    uncertainty_note: string;
+  };
+  original_png_base64: string;
+  mask_png_base64: string;
+  contour_png_base64: string;
+}
+
 

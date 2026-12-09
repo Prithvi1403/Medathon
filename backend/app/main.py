@@ -15,6 +15,7 @@ from app.api.routers import (
     review,
     timeline,
     ultrasound,
+    ultrasound_ws,
 )
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(assessment.router, prefix=api_prefix)
     app.include_router(review.router, prefix=api_prefix)
     app.include_router(timeline.router, prefix=api_prefix)
+    app.include_router(ultrasound_ws.router, prefix=api_prefix)
 
     return app
 

@@ -12,6 +12,10 @@
 - **Known Limitation:** No trained BraTS checkpoint is bundled; without a checkpoint at `data/models/mri/monai_3d_unet.pt`, inference runs in clearly labelled `untrained_architecture_demo` mode.
 
 ## 2. Ultrasound Segmentation Pipeline (`PyTorch-2D-UNet-iUS`)
-- **Intended Architecture:** PyTorch 2D U-Net
-- **Input Modality:** 2D Intraoperative Ultrasound frames
-- **Phase 4 Status:** Model registry entry active; dedicated 2D ultrasound pipeline scheduled for Phase 5+.
+- **Architecture:** Dedicated PyTorch 2D U-Net (`UltrasoundUNet2D` with `Dropout2d` layers for Monte Carlo uncertainty estimation; strictly separate from MRI weights)
+- **Version:** `0.2.0-pytorch-2dunet`
+- **Input Modality:** 2D Intraoperative Ultrasound frames (`.nii`/`.nii.gz`, `.png`, `.jpg`, `.bmp`)
+- **Preprocessing & Augmentation:** Resizing (`128x128`), per-frame Z-score normalization, horizontal flip & intensity jitter for training, format & finite-value validation
+- **Training & Metrics:** Patient-level split (`split_us_patients`), hybrid BCE + Soft Dice loss, tracking train/val loss, Dice, IoU, Sensitivity, Precision, and HD95
+- **Quality & Uncertainty:** Contrast/dynamic-range/Laplacian sharpness quality flags + 5-pass MC-Dropout predictive std (explicitly labelled as uncalibrated relative stability indicator)
+- **Known Limitation:** No trained BraTioUS checkpoint is bundled; without a checkpoint at `data/models/ultrasound/pytorch_2d_unet.pt`, inference runs in `untrained_architecture_demo` mode.

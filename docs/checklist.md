@@ -42,6 +42,26 @@ Status Legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Block
 | MRI segmentation & axial slice overlay APIs | Tested | `POST /api/mri/studies/{id}/segment`, `GET /api/mri/studies/{id}/slice/{idx}` |
 | MRI Workspace slice viewer & Original vs Segmented toggle | Implemented | `frontend/src/pages/MriWorkspacePage.tsx`; verified in TypeScript/Vite build |
 
+## Phase 5 — Intraoperative Ultrasound AI
+| Item | Status | Notes |
+|---|---|---|
+| Dedicated PyTorch 2D U-Net (`UltrasoundUNet2D`, separate from MRI) | Tested | `backend/app/ai/ultrasound/model.py` |
+| Preprocessing, augmentation, mask binarization & format validation | Tested | `backend/app/ai/ultrasound/preprocessing.py` |
+| Image quality & MC-Dropout uncertainty framework | Tested | `backend/app/ai/ultrasound/quality.py` |
+| Patient-level split, training loop & Dice/IoU/HD95/Sensitivity/Precision tracking | Tested | `backend/app/ai/ultrasound/train.py` |
+| Ultrasound frame rendering & 2D U-Net inference APIs | Tested | `GET /api/ultrasound/frames`, `POST /api/ultrasound/frames/{idx}/segment` |
+| Intraoperative iUS overlay, boundary contour, opacity & toggle UI | Implemented | `frontend/src/pages/IntraoperativePage.tsx`; verified in TypeScript/Vite build |
+
+## Phase 6 — Simulated Intraoperative Ultrasound Input
+| Item | Status | Notes |
+|---|---|---|
+| Common `UltrasoundFrame` & `UltrasoundInputAdapter` interface | Tested | `backend/app/ultrasound_input/base.py` |
+| `SimulatedInputAdapter` (ordered demo sequence, timestamps, speed, stepping) | Tested | `backend/app/ultrasound_input/simulated.py` |
+| `ExternalVideoInputAdapter` & `DeviceSDKInputAdapter` future interfaces | Tested | `external_video.py`, `device_sdk.py` |
+| Hardware-agnostic frame processor & SQLite assessment updates | Tested | `backend/app/ultrasound_input/processor.py` |
+| WebSocket streaming endpoint (`/api/ws/ultrasound`) & Vite WS proxy | Tested | `backend/app/api/routers/ultrasound_ws.py` |
+| Intraoperative WS playback, dual original/AI display & telemetry UI | Implemented | `frontend/src/pages/IntraoperativePage.tsx`; verified in TypeScript/Vite build |
+
 ## Future Phases
 | Phase | Status | Notes |
 |---|---|---|

@@ -41,3 +41,18 @@
   - Added `POST /api/mri/studies/{id}/segment` and `GET /api/mri/studies/{id}/slice/{idx}` in `mri.py`.
   - Upgraded `MriWorkspacePage.tsx` with axial slice viewer, Original vs Segmented overlay toggle, and model metadata/status display.
 
+## 2026-12-10 — Phase 5: Intraoperative Ultrasound AI
+- **Ultrasound AI Module (`backend/app/ai/ultrasound/`):**
+  - Implemented `config.py`, `model.py` (`UltrasoundUNet2D` with `Dropout2d`), `preprocessing.py`, `quality.py` (contrast/sharpness flags + MC-Dropout uncertainty summary), `train.py` (patient-level split + BCE/Dice training), and `inference.py` (mask + `cv2.findContours` boundary overlay).
+- **API & UI:**
+  - Added `/api/ultrasound/frames`, `/frames/{idx}/render`, and `/frames/{idx}/segment` in `ultrasound.py`.
+  - Upgraded `IntraoperativePage.tsx` with frame stepping, Play/Pause sequence playback, Original vs Overlay toggle, Boundary Contour toggle, Overlay Opacity slider, `Unreviewed Prediction` badge, and Image Quality / MC-Dropout Uncertainty panel.
+
+## 2026-12-10 — Phase 6: Simulated Intraoperative Ultrasound Input
+- **Modular Input Architecture (`backend/app/ultrasound_input/`):**
+  - Created `UltrasoundFrame` & `UltrasoundInputAdapter` (`base.py`), `SimulatedInputAdapter` (`simulated.py`), `ExternalVideoInputAdapter` (`external_video.py`), `DeviceSDKInputAdapter` (`device_sdk.py`), and `process_ultrasound_frame` (`processor.py`).
+- **WebSocket & Frontend:**
+  - Added `/api/ws/ultrasound` in `ultrasound_ws.py` with playback loop, `start`/`pause`/`resume`/`stop`/`step`/`set_speed`, and original-frame deduplication.
+  - Enabled `ws: true` on `/api` proxy in `frontend/vite.config.ts`.
+  - Upgraded `IntraoperativePage.tsx` with dual Original + AI Overlay view, WebSocket connection status/reconnect, playback controls, progress bar, and live telemetry.
+

@@ -8,11 +8,12 @@ from scipy.ndimage import binary_erosion, distance_transform_edt
 def compute_segmentation_metrics(
     pred_mask: np.ndarray,
     gt_mask: np.ndarray,
-    spacing_mm: tuple[float, float, float] = (1.0, 1.0, 1.0),
+    spacing_mm: Optional[tuple[float, ...]] = None,
 ) -> Dict[str, Optional[float]]:
     """Compute binary whole-tumour segmentation metrics (pred > 0 vs gt > 0)."""
     pred = pred_mask > 0
     gt = gt_mask > 0
+    eff_spacing = spacing_mm[: pred.ndim] if spacing_mm is not None else (1.0,) * pred.ndim
 
     tp = int(np.count_nonzero(pred & gt))
     fp = int(np.count_nonzero(pred & ~gt))
@@ -27,8 +28,8 @@ def compute_segmentation_metrics(
     if np.any(pred) and np.any(gt):
         pred_surf = pred ^ binary_erosion(pred)
         gt_surf = gt ^ binary_erosion(gt)
-        dt_gt = distance_transform_edt(~gt_surf, sampling=spacing_mm)
-        dt_pred = distance_transform_edt(~pred_surf, sampling=spacing_mm)
+        dt_gt = distance_transform_edt(~gt_surf, sampling=eff_spacing)
+        dt_pred = distance_transform_edt(~pred_surf, sampling=eff_spacing)
         dists = np.concatenate([dt_gt[pred_surf], dt_pred[gt_surf]])
         if dists.size > 0:
             hd95 = float(np.percentile(dists, 95))

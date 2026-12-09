@@ -1,0 +1,129 @@
+"""WebSocket router for simulated intraoperative ultrasound streaming."""
+
+import asyncio
+from pathlib import Path
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from app.core.config import settings
+from app.db.database import SessionLocal
+from app.ultrasound_input.processor import process_ultrasound_frame
+from app.ultrasound_input.simulated import SimulatedInputAdapter
+
+router = APIRouter(tags=["ultrasound-ws"])
+
+
+@router.websocket("/ws/ultrasound")
+async def ultrasound_stream_ws(websocket: WebSocket) -> None:
+    await websocket.accept()
+    adapter = SimulatedInputAdapter(Path(settings.DATA_DIR))
+
+    state = {
+        "playing": False,
+        "paused": False,
+        "frame_index": 0,
+        "speed": 1.0,
+        "run_ai": True,
+    }
+    sent_originals: set[int] = set()
+
+    async def send_current_frame() -> None:
+        idx = state["frame_index"]
+        try:
+            frame = adapter.read_frame(idx)
+            include_orig = idx not in sent_originals
+            db = SessionLocal()
+            try:
+                payload = await asyncio.to_thread(
+                    process_ultrasound_frame,
+                    frame,
+                    bool(state["run_ai"]),
+                    include_orig,
+                    db,
+                )
+            finally:
+                db.close()
+            if include_orig:
+                sent_originals.add(idx)
+            await websocket.send_json(payload)
+        except Exception as exc:
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "frame_index": idx,
+                    "message": str(exc),
+                }
+            )
+
+    async def playback_loop() -> None:
+        while True:
+            if state["playing"] and not state["paused"]:
+                await send_current_frame()
+                total = max(1, adapter.total_frames())
+                state["frame_index"] = (state["frame_index"] + 1) % total
+                interval = max(0.35, 1.5 / max(0.25, float(state["speed"])))
+                await asyncio.sleep(interval)
+            else:
+                await asyncio.sleep(0.1)
+
+    await websocket.send_json(
+        {
+            "type": "status",
+            "adapter": adapter.get_status(),
+            "sequences": adapter.list_sequences(),
+        }
+    )
+    await send_current_frame()
+
+    loop_task = asyncio.create_task(playback_loop())
+    try:
+        while True:
+            msg = await websocket.receive_json()
+            action = msg.get("action")
+            if action == "select_sequence":
+                seq_id = msg.get("sequence_id", "TT-001-DEMO-SEQ")
+                adapter.select_sequence(seq_id)
+                state["frame_index"] = 0
+                sent_originals.clear()
+                await send_current_frame()
+            elif action == "start":
+                state["speed"] = float(msg.get("speed", state["speed"]))
+                state["run_ai"] = bool(msg.get("run_ai", state["run_ai"]))
+                state["playing"] = True
+                state["paused"] = False
+            elif action == "pause":
+                state["paused"] = True
+            elif action == "resume":
+                state["paused"] = False
+                state["playing"] = True
+            elif action == "stop":
+                state["playing"] = False
+                state["paused"] = False
+                state["frame_index"] = 0
+                await send_current_frame()
+            elif action == "step":
+                delta = int(msg.get("delta", 1))
+                state["run_ai"] = bool(msg.get("run_ai", state["run_ai"]))
+                state["playing"] = False
+                total = max(1, adapter.total_frames())
+                state["frame_index"] = (state["frame_index"] + delta) % total
+                await send_current_frame()
+            elif action == "set_speed":
+                state["speed"] = float(msg.get("speed", 1.0))
+            elif action == "set_run_ai":
+                state["run_ai"] = bool(msg.get("run_ai", True))
+                await send_current_frame()
+
+            await websocket.send_json(
+                {
+                    "type": "playback_state",
+                    "playing": state["playing"],
+                    "paused": state["paused"],
+                    "frame_index": state["frame_index"],
+                    "speed": state["speed"],
+                    "run_ai": state["run_ai"],
+                }
+            )
+    except WebSocketDisconnect:
+        pass
+    finally:
+        loop_task.cancel()

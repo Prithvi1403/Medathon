@@ -27,3 +27,16 @@
   - Verified `POST /api/mri/studies/{id}/segment` executes MONAI 3D U-Net inference on CPU, exports `.nii.gz` mask, and returns `untrained_architecture_demo` status cleanly.
   - Verified `GET /api/mri/studies/{id}/slice/24` returns both MRI PNG and segmentation overlay PNG.
 - [x] **Phase 4 Frontend Build:** `tsc -b && vite build` exited with code `0`.
+
+## Phase 5 Verification Results (2026-12-10)
+- [x] **Ultrasound AI Pipeline & MC-Dropout Tests:** `backend/.venv/Scripts/pytest.exe -v` (`tests/test_phase5_ultrasound_ai.py`):
+  - Verified `split_us_patients`, low-contrast quality flag (`low_contrast_or_flat_signal`), and `train_ultrasound_unet` checkpoint + JSON config saving.
+  - Verified `GET /api/ultrasound/frames`, `/render`, and `POST /api/ultrasound/frames/1/segment` return `PyTorch-2D-UNet-iUS`, `review_status = "unreviewed"`, quality flags, MC-Dropout uncertainty, and base64 mask & boundary contour PNGs.
+- [x] **Phase 5 Frontend Build:** `tsc -b && vite build` exited with code `0`.
+
+## Phase 6 Verification Results (2026-12-10)
+- [x] **Ultrasound Input Adapters & WebSocket Streaming Tests:** `backend/.venv/Scripts/pytest.exe -v` (`tests/test_phase6_ultrasound_ws.py`):
+  - Verified `SimulatedInputAdapter` sequence listing (`is_ordered_demo_sequence = True`), frame reading, and `IndexError` on missing frames.
+  - Verified `ExternalVideoInputAdapter` and `DeviceSDKInputAdapter` raise `NotImplementedError`.
+  - Verified `/api/ws/ultrasound` WebSocket connection, initial frame delivery, `step`, `pause`, `stop`, and deduplication of `original_png_base64` on repeated frames.
+- [x] **Phase 6 Frontend Build:** `tsc -b && vite build` exited with code `0`.

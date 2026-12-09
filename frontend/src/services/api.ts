@@ -13,6 +13,8 @@ import type {
   StudyMetadataResponse,
   TimelineEventItem,
   UltrasoundAdaptersResponse,
+  UltrasoundFrameListResponse,
+  UltrasoundSegmentationResult,
 } from "../types/api";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || "/api";
@@ -65,6 +67,14 @@ export const api = {
     (await apiClient.get<ImagingStudy[]>("/ultrasound/studies")).data,
   getUltrasoundAdapters: async (): Promise<UltrasoundAdaptersResponse> =>
     (await apiClient.get<UltrasoundAdaptersResponse>("/ultrasound/adapters")).data,
+  getUltrasoundFrames: async (): Promise<UltrasoundFrameListResponse> =>
+    (await apiClient.get<UltrasoundFrameListResponse>("/ultrasound/frames")).data,
+  renderUltrasoundFrame: async (
+    frameIdx: number
+  ): Promise<{ frame_index: number; is_synthetic: boolean; original_png_base64: string }> =>
+    (await apiClient.get(`/ultrasound/frames/${frameIdx}/render`)).data,
+  segmentUltrasoundFrame: async (frameIdx: number): Promise<UltrasoundSegmentationResult> =>
+    (await apiClient.post<UltrasoundSegmentationResult>(`/ultrasound/frames/${frameIdx}/segment`, {}, { timeout: 60000 })).data,
   getAiModels: async (): Promise<AIModelInfo[]> =>
     (await apiClient.get<AIModelInfo[]>("/ai/models")).data,
   getAssessments: async (): Promise<AssessmentItem[]> =>
