@@ -1,26 +1,73 @@
-"""MRI-Ultrasound side-by-side comparison and spatial registration router."""
+"""MRI-Ultrasound side-by-side comparison, margin segmentation & simulated playback router."""
 
-import base64
-import io
 from pathlib import Path
-from fastapi import APIRouter, Depends, HTTPException, status
-import nibabel as nib
-import numpy as np
-from PIL import Image
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.ai.ultrasound.inference import _encode_png_b64, render_mask_and_contour
-from app.ai.ultrasound.preprocessing import preprocess_ultrasound_frame
+from app.ai.margin_segmentation import build_mri_margin_slice, build_ultrasound_margin_overlay
+from app.ai.ultrasound.config import UltrasoundSegmentationConfig
+from app.core.config import settings
 from app.db.database import get_db
 from app.db.models import Assessment, FrameAssessment, ImagingStudy, PatientCase, Segmentation
 from app.imaging.registration import assess_mri_us_spatial_correspondence
+from app.ultrasound_input.simulated import SimulatedInputAdapter
 
 router = APIRouter(prefix="/comparison", tags=["comparison"])
 
 
+@router.get("/ultrasound-feed/sequences")
+def list_comparison_ultrasound_feeds() -> dict:
+    """List available simulated intraoperative ultrasound sequences for comparison."""
+    sim = SimulatedInputAdapter(Path(settings.DATA_DIR))
+    return {
+        "feed_status": "SIMULATED INTRAOPERATIVE FEED",
+        "hardware_connected": False,
+        "sequences": sim.list_sequences(),
+    }
+
+
+@router.get("/ultrasound-feed/{sequence_id}/{frame_index}")
+def get_comparison_ultrasound_frame(sequence_id: str, frame_index: int) -> dict:
+    """Return a single simulated ultrasound frame with margin segmentation overlay."""
+    data_dir = Path(settings.DATA_DIR)
+    sim = SimulatedInputAdapter(data_dir)
+    try:
+        seq_meta = sim.select_sequence(sequence_id)
+        frame = sim.read_frame(frame_index)
+    except (ValueError, IndexError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    ckpt = UltrasoundSegmentationConfig.default_checkpoint_path(data_dir)
+    overlay = build_ultrasound_margin_overlay(
+        image_path=frame.image_path,
+        expert_mask_path=frame.expert_mask_path,
+        checkpoint_path=ckpt,
+    )
+    return {
+        "feed_status": "SIMULATED INTRAOPERATIVE FEED",
+        "hardware_connected": False,
+        "sequence_id": sequence_id,
+        "frame_index": frame.frame_index,
+        "total_frames": frame.total_frames,
+        "file_name": frame.image_path.name,
+        "dataset_name": frame.dataset_name,
+        "license_name": frame.license_name,
+        "is_synthetic": frame.is_synthetic,
+        "acquisition_metadata": frame.acquisition_metadata,
+        "note": seq_meta.get("note", ""),
+        **overlay,
+    }
+
+
 @router.get("/{case_id}")
-def get_mri_ultrasound_comparison(case_id: int, db: Session = Depends(get_db)) -> dict:
-    """Return side-by-side MRI, iUS, registration status, measurements, and 3D twin update guard."""
+def get_mri_ultrasound_comparison(
+    case_id: int,
+    plane: str = Query(default="axial", pattern="^(axial|coronal|sagittal)$"),
+    slice_idx: Optional[int] = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return side-by-side MRI (with MPR slice & margin overlay), iUS, registration & 3D guard."""
     case = db.query(PatientCase).filter(PatientCase.id == case_id).first()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
@@ -38,75 +85,53 @@ def get_mri_ultrasound_comparison(case_id: int, db: Session = Depends(get_db)) -
 
     mri_preview = None
     if mri_study and mri_study.file_path and Path(mri_study.file_path).exists():
-        vol = np.asarray(nib.load(mri_study.file_path).dataobj, dtype=np.float32)
-        if vol.ndim == 4:
-            vol = vol[..., 0]
-        mid = vol.shape[2] // 2
-        slc = vol[:, :, mid]
-        vmin, vmax = float(np.min(vol)), float(np.max(vol))
-        norm = ((slc - vmin) / max(vmax - vmin, 1e-6) * 255.0).clip(0, 255).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(norm, mode="L").save(buf, format="PNG")
-        mri_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-
         mri_seg = (
             db.query(Segmentation)
             .filter(Segmentation.study_id == mri_study.id)
             .order_by(Segmentation.id.desc())
             .first()
         )
-        mri_ov_b64 = None
-        if mri_seg and mri_seg.mask_file_path and Path(mri_seg.mask_file_path).exists():
-            mvol = np.asarray(nib.load(mri_seg.mask_file_path).dataobj)
-            if mvol.shape[:3] == vol.shape[:3]:
-                mslc = mvol[:, :, mid]
-                rgba = np.zeros((mslc.shape[0], mslc.shape[1], 4), dtype=np.uint8)
-                rgba[mslc > 0] = [244, 63, 94, 165]
-                ov_buf = io.BytesIO()
-                Image.fromarray(rgba, mode="RGBA").save(ov_buf, format="PNG")
-                mri_ov_b64 = base64.b64encode(ov_buf.getvalue()).decode("ascii")
-
+        seg_p = Path(mri_seg.mask_file_path) if (mri_seg and mri_seg.mask_file_path) else None
+        anat_p = (
+            Path(settings.DATA_DIR)
+            / "synthetic_demo"
+            / "TT-001"
+            / "mri"
+            / "TT001_anatomy_synthetic_demo.nii.gz"
+            if case.case_code == "TT-001"
+            else None
+        )
+        mri_slice = build_mri_margin_slice(
+            Path(mri_study.file_path), seg_p, anat_p, plane=plane, slice_idx=slice_idx
+        )
         mri_preview = {
             "study_id": mri_study.id,
             "sequence_name": mri_study.sequence_name,
             "dimensions": mri_study.dimensions,
             "voxel_spacing_mm": mri_study.voxel_spacing_mm,
-            "image_png_base64": mri_b64,
-            "overlay_png_base64": mri_ov_b64,
             "segmentation_type": mri_seg.inference_type if mri_seg else None,
+            **mri_slice,
         }
 
     us_preview = None
     if us_study and us_study.file_path and Path(us_study.file_path).exists():
-        prep = preprocess_ultrasound_frame(Path(us_study.file_path))
-        us_b64 = _encode_png_b64(Image.fromarray(prep["display_u8"], mode="L"))
-        us_seg = (
-            db.query(Segmentation)
-            .filter(Segmentation.study_id == us_study.id)
-            .order_by(Segmentation.id.desc())
-            .first()
+        ckpt = UltrasoundSegmentationConfig.default_checkpoint_path(Path(settings.DATA_DIR))
+        overlay = build_ultrasound_margin_overlay(
+            image_path=Path(us_study.file_path),
+            expert_mask_path=None,
+            checkpoint_path=ckpt,
         )
-        us_ov_b64 = None
-        if us_seg and us_seg.mask_file_path and Path(us_seg.mask_file_path).exists():
-            mask_img = Image.open(us_seg.mask_file_path).convert("L")
-            mask_bin = (np.asarray(mask_img) > 0).astype(np.uint8)
-            us_ov_b64 = render_mask_and_contour(mask_bin)["mask_png_base64"]
-
         us_preview = {
             "study_id": us_study.id,
             "sequence_name": us_study.sequence_name,
             "dimensions": us_study.dimensions,
-            "image_png_base64": us_b64,
-            "overlay_png_base64": us_ov_b64,
-            "segmentation_type": us_seg.inference_type if us_seg else None,
+            **overlay,
         }
 
-    # Spatial registration check (never pretend 2D iUS has a 3D pose)
     has_3d_mri = mri_preview is not None
-    has_3d_tracked_us = False  # Phase 8: 2D frames have no 3D probe tracking
     registration = assess_mri_us_spatial_correspondence(
         has_3d_mri=has_3d_mri,
-        has_3d_tracked_us=has_3d_tracked_us,
+        has_3d_tracked_us=False,
         mri_path=Path(mri_study.file_path) if (mri_study and mri_study.file_path) else None,
         us_3d_path=None,
     )

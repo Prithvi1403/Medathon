@@ -135,6 +135,10 @@ export interface ComparisonResponse {
     sequence_name: string;
     dimensions: string | null;
     voxel_spacing_mm: string | null;
+    plane: "axial" | "coronal" | "sagittal";
+    slice_idx: number;
+    max_slices: number;
+    orientation: string;
     image_png_base64: string;
     overlay_png_base64: string | null;
     segmentation_type: string | null;
@@ -145,7 +149,8 @@ export interface ComparisonResponse {
     dimensions: string | null;
     image_png_base64: string;
     overlay_png_base64: string | null;
-    segmentation_type: string | null;
+    segmentation_mode?: string;
+    confidence_info?: string;
   } | null;
   registration: {
     status: string;
@@ -160,6 +165,26 @@ export interface ComparisonResponse {
     latest_ius_quality: string | null;
     case_assessments_count: number;
   };
+}
+
+export interface ComparisonUsFeedFrame {
+  feed_status: string;
+  hardware_connected: boolean;
+  sequence_id: string;
+  frame_index: number;
+  total_frames: number;
+  file_name: string;
+  dataset_name: string;
+  license_name: string;
+  is_synthetic: boolean;
+  dimensions_px: string;
+  cache_hit: boolean;
+  image_png_base64: string;
+  overlay_png_base64: string | null;
+  segmentation_mode: string;
+  confidence_info: string;
+  is_clinically_validated: boolean;
+  note: string;
 }
 
 export interface TimelineEventItem {

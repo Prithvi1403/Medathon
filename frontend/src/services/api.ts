@@ -6,6 +6,7 @@ import type {
   CaseSummaryItem,
   ClinicianReviewItem,
   ComparisonResponse,
+  ComparisonUsFeedFrame,
   FrameAssessmentResponse,
   HealthStatus,
   ImagingStudy,
@@ -223,8 +224,26 @@ export const api = {
     spatial_mapping_approved: boolean;
   }): Promise<ClinicianReviewItem> =>
     (await apiClient.post<ClinicianReviewItem>("/review", payload)).data,
-  getComparison: async (caseId: number | string): Promise<ComparisonResponse> =>
-    (await apiClient.get<ComparisonResponse>(`/comparison/${caseId}`)).data,
+  getComparison: async (
+    caseId: number | string,
+    plane: "axial" | "coronal" | "sagittal" = "axial",
+    sliceIdx?: number
+  ): Promise<ComparisonResponse> =>
+    (
+      await apiClient.get<ComparisonResponse>(`/comparison/${caseId}`, {
+        params: { plane, ...(sliceIdx !== undefined ? { slice_idx: sliceIdx } : {}) },
+      })
+    ).data,
+  listComparisonUsFeeds: async (): Promise<{
+    feed_status: string;
+    hardware_connected: boolean;
+    sequences: Array<{ sequence_id: string; label: string; frame_count: number; is_synthetic: boolean }>;
+  }> => (await apiClient.get("/comparison/ultrasound-feed/sequences")).data,
+  getComparisonUsFrame: async (
+    sequenceId: string,
+    frameIndex: number
+  ): Promise<ComparisonUsFeedFrame> =>
+    (await apiClient.get<ComparisonUsFeedFrame>(`/comparison/ultrasound-feed/${sequenceId}/${frameIndex}`)).data,
   getTimeline: async (): Promise<TimelineEventItem[]> =>
     (await apiClient.get<TimelineEventItem[]>("/timeline")).data,
 };
