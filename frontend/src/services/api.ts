@@ -4,6 +4,7 @@ import type {
   AssessmentItem,
   BrainTwinInfo,
   ClinicianReviewItem,
+  FrameAssessmentResponse,
   HealthStatus,
   ImagingStudy,
   MriSegmentationResult,
@@ -79,6 +80,8 @@ export const api = {
     (await apiClient.get<AIModelInfo[]>("/ai/models")).data,
   getAssessments: async (): Promise<AssessmentItem[]> =>
     (await apiClient.get<AssessmentItem[]>("/assessment")).data,
+  getFrameAssessments: async (): Promise<FrameAssessmentResponse> =>
+    (await apiClient.get<FrameAssessmentResponse>("/assessment/frames")).data,
   getReviews: async (): Promise<ClinicianReviewItem[]> =>
     (await apiClient.get<ClinicianReviewItem[]>("/review")).data,
   submitReview: async (payload: {

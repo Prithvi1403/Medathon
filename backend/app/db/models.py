@@ -148,3 +148,31 @@ class TimelineEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     case: Mapped["PatientCase"] = relationship(back_populates="timeline_events")
+
+
+class FrameAssessment(Base):
+    """Per-frame intraoperative ultrasound assessment record."""
+
+    __tablename__ = "frame_assessments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    case_id: Mapped[Optional[int]] = mapped_column(ForeignKey("patient_cases.id"), nullable=True, index=True)
+    source_frame: Mapped[str] = mapped_column(String(128), index=True)
+    timestamp_iso: Mapped[str] = mapped_column(String(64))
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
+    detection_status: Mapped[str] = mapped_column(String(64))
+    detection_label: Mapped[str] = mapped_column(String(128))
+    review_status: Mapped[str] = mapped_column(String(64), default="awaiting_clinician_review")
+    pixel_area: Mapped[int] = mapped_column(Integer, default=0)
+    pixel_dimensions: Mapped[str] = mapped_column(String(64), default="0 x 0 px")
+    physical_area_mm2: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    physical_dimensions_mm: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    measurement_availability: Mapped[str] = mapped_column(String(64), default="pixels_only_uncalibrated")
+    volume_cm3: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    volume_availability: Mapped[str] = mapped_column(String(64), default="unavailable_isolated_2d_frame")
+    image_quality: Mapped[str] = mapped_column(String(32), default="unassessed")
+    uncertainty: Mapped[str] = mapped_column(String(128), default="unassessed")
+    model_version: Mapped[str] = mapped_column(String(64), default="unknown")
+    caveat: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+

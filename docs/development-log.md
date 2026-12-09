@@ -56,3 +56,11 @@
   - Enabled `ws: true` on `/api` proxy in `frontend/vite.config.ts`.
   - Upgraded `IntraoperativePage.tsx` with dual Original + AI Overlay view, WebSocket connection status/reconnect, playback controls, progress bar, and live telemetry.
 
+## 2026-12-10 — Phase 7: Tumour Assessment Engine
+- **Assessment Engine (`backend/app/assessment_engine/engine.py`):**
+  - Implemented `determine_detection_status`, `assess_2d_mask`, `assess_3d_volume`, and `compute_temporal_comparison`.
+  - Enforced strict calibration rules: uncalibrated 2D frames report pixel area/dimensions only (`physical_area_mm2 = None`), and isolated 2D frames report `volume_cm3 = None` (`unavailable_isolated_2d_frame`).
+- **Database, API & UI:**
+  - Added `FrameAssessment` ORM model (`models.py`), integrated with `process_ultrasound_frame` (`processor.py`), and added `GET /api/assessment/frames` (`assessment.py`).
+  - Upgraded `AssessmentPage.tsx` with the Latest Frame Assessment Panel, Temporal Comparison table, and clinical caveats.
+

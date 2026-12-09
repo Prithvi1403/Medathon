@@ -62,6 +62,16 @@ Status Legend: `Not started` | `In progress` | `Implemented` | `Tested` | `Block
 | WebSocket streaming endpoint (`/api/ws/ultrasound`) & Vite WS proxy | Tested | `backend/app/api/routers/ultrasound_ws.py` |
 | Intraoperative WS playback, dual original/AI display & telemetry UI | Implemented | `frontend/src/pages/IntraoperativePage.tsx`; verified in TypeScript/Vite build |
 
+## Phase 7 — Tumour Assessment Engine
+| Item | Status | Notes |
+|---|---|---|
+| Detection status classification & clinical caveats | Tested | `backend/app/assessment_engine/engine.py` |
+| 2D pixel area, calibrated physical area & dimensions | Tested | `assess_2d_mask` (never invents physical units when uncalibrated) |
+| 3D volume estimation & 2D volume unavailability | Tested | `assess_3d_volume`; 2D frames explicitly report `unavailable_isolated_2d_frame` |
+| Temporal comparison across ordered frames | Tested | `compute_temporal_comparison` (`spatial_correspondence_known = False`) |
+| `FrameAssessment` DB persistence & `/api/assessment/frames` API | Tested | Connected to WebSocket `process_ultrasound_frame` |
+| Tumour Assessment Panel & Temporal Comparison UI | Implemented | `frontend/src/pages/AssessmentPage.tsx`; verified in TypeScript/Vite build |
+
 ## Future Phases
 | Phase | Status | Notes |
 |---|---|---|

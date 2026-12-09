@@ -189,4 +189,46 @@ export interface UltrasoundSegmentationResult {
   contour_png_base64: string;
 }
 
+export interface FrameAssessmentRecord {
+  id: number;
+  case_id: number | null;
+  source_frame: string;
+  timestamp_iso: string;
+  is_synthetic: boolean;
+  detection_status: string;
+  detection_label: string;
+  review_status: string;
+  pixel_area: number;
+  pixel_dimensions: string;
+  physical_area_mm2: number | null;
+  physical_dimensions_mm: string | null;
+  measurement_availability: string;
+  volume_cm3: number | null;
+  volume_availability: string;
+  image_quality: string;
+  uncertainty: string;
+  model_version: string;
+  caveat: string;
+}
+
+export interface FrameAssessmentResponse {
+  latest: FrameAssessmentRecord | null;
+  frames: FrameAssessmentRecord[];
+  temporal_comparison: {
+    frame_count: number;
+    spatial_correspondence_known: boolean;
+    caveat: string;
+    entries: Array<{
+      sequence_order: number;
+      source_frame: string;
+      timestamp_iso: string;
+      pixel_area: number;
+      delta_pixel_area: number | null;
+      pct_change_segmentation_area: number | null;
+      detection_label: string;
+      image_quality: string;
+    }>;
+  };
+}
+
 

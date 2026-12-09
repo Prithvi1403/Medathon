@@ -40,3 +40,11 @@
   - Verified `ExternalVideoInputAdapter` and `DeviceSDKInputAdapter` raise `NotImplementedError`.
   - Verified `/api/ws/ultrasound` WebSocket connection, initial frame delivery, `step`, `pause`, `stop`, and deduplication of `original_png_base64` on repeated frames.
 - [x] **Phase 6 Frontend Build:** `tsc -b && vite build` exited with code `0`.
+
+## Phase 7 Verification Results (2026-12-10)
+- [x] **Tumour Assessment Engine Tests:** `backend/.venv/Scripts/pytest.exe -v` (`tests/test_phase7_assessment.py`):
+  - Verified `assess_2d_mask` on known synthetic mask (`200 px²`, `20 x 10 px`), uncalibrated (`physical_area_mm2 = None`) vs calibrated (`50.0 mm²`, `10.0 x 5.0 mm`), and 2D volume unavailability (`volume_cm3 = None`).
+  - Verified empty-mask caveat (`"does NOT prove absence of tumour"`).
+  - Verified `assess_3d_volume` (`0.1 cm³` on `100` `1 mm³` voxels) and `compute_temporal_comparison` (`delta_pixel_area = -200`, `spatial_correspondence_known = False`).
+  - Verified `/api/assessment/frames` after WebSocket frame processing.
+- [x] **Phase 7 Frontend Build:** `tsc -b && vite build` exited with code `0`.
