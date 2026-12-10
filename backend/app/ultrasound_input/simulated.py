@@ -25,8 +25,12 @@ class SimulatedInputAdapter(UltrasoundInputAdapter):
     def _load_all_sequences(self) -> None:
         self._sequences.clear()
 
-        # 1. Prioritize authentic BraTioUS patient sequences if downloaded
+        # 1. Prioritize authentic BraTioUS patient sequences if downloaded or bundled
         bratious_dir = self.data_dir / "public_datasets" / "BraTioUS"
+        if not bratious_dir.exists():
+            bundled_dir = Path(__file__).resolve().parents[3] / "demo_bundle" / "BraTioUS"
+            if bundled_dir.exists():
+                bratious_dir = bundled_dir
         summary_path = bratious_dir / "subset_summary.json"
         if bratious_dir.exists() and (bratious_dir / "images").exists():
             summary = (

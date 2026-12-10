@@ -1,0 +1,6 @@
+Dataset: BraTioUS (Brain Tumor Intraoperative Ultrasound)
+Source: Zenodo record 16887363
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Subset included: BraTioUS-001 (6 frames + expert masks), BraTioUS-002 (6 frames + expert masks), BraTioUS - Metadata.xlsx, subset_summary.json.
+Note: Independent 2D intraoperative B-mode ultrasound frames with expert reference segmentation masks.
+Not a continuous surgical video; expert masks are reference annotations, not AI predictions.

@@ -10,5 +10,7 @@ services:
         value: production
       - key: SEED_DEMO_DATA
         value: "false"
+      - key: ENABLE_PARITY_DEMO_BUNDLE
+        value: "true"
       - key: PORT
         value: "10000"

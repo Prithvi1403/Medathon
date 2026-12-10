@@ -1,0 +1,61 @@
+{
+  "headers": [
+    "ID",
+    "AGE",
+    "SEX",
+    "GRADE",
+    "IDH STATUS",
+    "MGMT methylation",
+    "Manufacturer",
+    "Type probe",
+    "Frecuency range",
+    "Acquisition type",
+    "Number of images",
+    "None",
+    "None",
+    "None",
+    "None"
+  ],
+  "patient_meta": {
+    "BraTioUS-001": {
+      "ID": "BraTioUS-001",
+      "AGE": "75",
+      "SEX": "male",
+      "GRADE": "4",
+      "IDH STATUS": "0",
+      "MGMT methylation": "1",
+      "Manufacturer": "Esaote",
+      "Type probe": "linear",
+      "Frecuency range": "3-11Mhz",
+      "Acquisition type": "2D",
+      "Number of images": "6",
+      "None": null
+    },
+    "BraTioUS-002": {
+      "ID": "BraTioUS-002",
+      "AGE": "14",
+      "SEX": "female",
+      "GRADE": "4",
+      "IDH STATUS": "0",
+      "MGMT methylation": "1",
+      "Manufacturer": "Esaote",
+      "Type probe": "linear",
+      "Frecuency range": "3-11Mhz",
+      "Acquisition type": "2D",
+      "Number of images": "11",
+      "None": null
+    }
+  },
+  "sample_shape": [
+    2015,
+    1398
+  ],
+  "sample_zooms": [
+    1.0,
+    1.0
+  ],
+  "sample_seg_labels": [
+    0,
+    0
+  ]
+}

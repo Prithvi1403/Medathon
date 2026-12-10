@@ -26,6 +26,7 @@ from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import logger
 from app.db.database import Base, SessionLocal, engine, ensure_schema_migrations
+from app.db.demo_import import import_parity_demo_bundle
 from app.db.seed import seed_demo_data
 
 
@@ -43,6 +44,13 @@ async def lifespan(app: FastAPI):
             db.close()
     else:
         logger.info("Skipping synthetic demo seeding (ENVIRONMENT=%s, SEED_DEMO_DATA=%s)", settings.ENVIRONMENT, settings.SEED_DEMO_DATA)
+
+    if settings.ENABLE_PARITY_DEMO_BUNDLE:
+        db = SessionLocal()
+        try:
+            import_parity_demo_bundle(db)
+        finally:
+            db.close()
     yield
     logger.info("Shutting down %s", settings.APP_NAME)
 

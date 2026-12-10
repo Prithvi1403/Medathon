@@ -12,6 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     ENVIRONMENT=production \
     SEED_DEMO_DATA=false \
+    ENABLE_PARITY_DEMO_BUNDLE=true \
     PORT=10000
 
 WORKDIR /app
@@ -27,6 +28,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r /app/backend/requirements.txt
 
 COPY backend /app/backend
+COPY demo_bundle /app/demo_bundle
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 
 WORKDIR /app/backend
