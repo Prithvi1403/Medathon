@@ -2,6 +2,7 @@ services:
   - type: web
     name: tumortwin-4d
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
