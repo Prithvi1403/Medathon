@@ -151,6 +151,93 @@ export const FluorescencePage: React.FC = () => {
   const [analysisLatencyMs, setAnalysisLatencyMs] = useState<number | null>(null);
   const [analyzingBackend, setAnalyzingBackend] = useState(false);
 
+  // Preloaded Synthetic Demo Case (TT-FGS-001)
+  const [demoMode, setDemoMode] = useState(true);
+  const [demoFrameIdx, setDemoFrameIdx] = useState(0);
+  const [demoTotalFrames, setDemoTotalFrames] = useState(24);
+  const [demoFps, setDemoFps] = useState(6);
+  const [demoTimestamp, setDemoTimestamp] = useState(0);
+  const [demoBanner, setDemoBanner] = useState("SYNTHETIC DEMONSTRATION — NOT REAL PATIENT DATA");
+  const [demoHistologyWarning, setDemoHistologyWarning] = useState(
+    "Fluorescence signal is not equivalent to histopathological confirmation."
+  );
+  const [demoWlB64, setDemoWlB64] = useState<string | null>(null);
+  const [demoFlB64, setDemoFlB64] = useState<string | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
+
+  const loadDemoCase = () => {
+    setDemoMode(true);
+    setWlMedia(null);
+    setFlMedia(null);
+    setDemoFrameIdx(0);
+    setIsPlaying(false);
+  };
+
+  useEffect(() => {
+    if (!demoMode) return;
+    let mounted = true;
+    setDemoLoading(true);
+    api
+      .getFluorescenceDemoFrame(demoFrameIdx, selectedAgent)
+      .then((res) => {
+        if (!mounted) return;
+        setDemoTotalFrames(res.total_frames);
+        setDemoFps(res.fps);
+        setDemoTimestamp(res.timestamp_sec);
+        setDemoBanner(res.banner);
+        setDemoHistologyWarning(res.histology_warning);
+        setDemoWlB64(res.white_light_png_base64);
+        setDemoFlB64(res.fluorescence_png_base64);
+        setAnalysisOverlayB64(res.overlay_png_base64);
+        setAnalysisLatencyMs(res.processing_ms);
+        setSignalRoi(res.signal_roi);
+        setBgRoi(res.background_roi);
+        setSignalStats(
+          res.signal_roi_stats
+            ? {
+                mean: res.signal_roi_stats.mean_intensity,
+                max: res.signal_roi_stats.max_intensity,
+                pixels: res.signal_roi_stats.pixel_count,
+              }
+            : null
+        );
+        setBgStats(
+          res.background_roi_stats
+            ? {
+                mean: res.background_roi_stats.mean_intensity,
+                pixels: res.background_roi_stats.pixel_count,
+              }
+            : null
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setDemoLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [demoMode, demoFrameIdx, selectedAgent]);
+
+  // Demo sequence playback timer
+  useEffect(() => {
+    if (!demoMode || !isPlaying) return;
+    const intervalMs = Math.max(80, Math.round(1000 / (demoFps * playbackSpeed)));
+    const timer = window.setInterval(() => {
+      setDemoFrameIdx((prev) => {
+        if (prev + 1 >= demoTotalFrames) {
+          if (!loopPlayback) {
+            setIsPlaying(false);
+            return prev;
+          }
+          return 0;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [demoMode, isPlaying, demoFps, playbackSpeed, demoTotalFrames, loopPlayback]);
+
   useEffect(() => {
     api
       .listFluorescenceReviews()
@@ -199,6 +286,7 @@ export const FluorescencePage: React.FC = () => {
       kind: isVideo ? "video" : "image",
       fileName: file.name,
     };
+    setDemoMode(false);
     setIsPlaying(false);
     setCurrentTime(0);
     if (target === "wl") {
@@ -341,16 +429,18 @@ export const FluorescencePage: React.FC = () => {
   };
 
   const handleReviewDecision = async (decision: ReviewDecision) => {
-    if (!flMedia) return;
+    if (!demoMode && !flMedia) return;
+    const activeFrameNum = demoMode ? demoFrameIdx + 1 : currentFrameNumber;
     const sigMean = signalStats ? Number(signalStats.mean.toFixed(1)) : null;
     const sbrRounded = sbrValue !== null ? Number(sbrValue.toFixed(2)) : null;
     try {
       const saved = await api.saveFluorescenceReview({
         agent_id: selectedAgent,
-        frame_index: currentFrameNumber,
+        frame_index: activeFrameNum,
         decision,
         signal_mean: sigMean,
         sbr: sbrRounded,
+        notes: demoMode ? "TT-FGS-001 Synthetic Demonstration Review" : "",
       });
       setReviews((prev) => [
         {
@@ -369,7 +459,7 @@ export const FluorescencePage: React.FC = () => {
         {
           id: `${Date.now()}`,
           agent: selectedAgent,
-          frameIndex: currentFrameNumber,
+          frameIndex: activeFrameNum,
           decision,
           signalMean: sigMean,
           sbr: sbrRounded,
@@ -466,8 +556,11 @@ export const FluorescencePage: React.FC = () => {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {demoMode && <Badge tone="warning">{demoBanner}</Badge>}
+          <Button size="sm" variant={demoMode ? "primary" : "secondary"} onClick={loadDemoCase}>
+            Load Demo Case (TT-FGS-001)
+          </Button>
           <Badge tone={agent.badgeTone}>{agent.shortName}</Badge>
-          <Badge tone="warning">Research Prototype — Non-Diagnostic</Badge>
           <Badge tone="neutral">3D Registration: Unavailable (2D Optical Only)</Badge>
         </div>
       </div>
@@ -659,7 +752,13 @@ export const FluorescencePage: React.FC = () => {
                         ? "VIEWER 1+2 — WHITE-LIGHT + FLUORESCENCE OVERLAY"
                         : "VIEWER 1 — WHITE-LIGHT VIEW"}
                     </span>
-                    <span>{wlMedia ? wlMedia.fileName : "No White-Light Source"}</span>
+                    <span>
+                      {demoMode
+                        ? `TT-FGS-001 (Synthetic Frame ${demoFrameIdx + 1}/${demoTotalFrames})`
+                        : wlMedia
+                        ? wlMedia.fileName
+                        : "No White-Light Source"}
+                    </span>
                   </div>
                   <div
                     className={`relative aspect-[4/3] w-full overflow-hidden rounded border border-clinical-border bg-black ${
@@ -669,7 +768,43 @@ export const FluorescencePage: React.FC = () => {
                     onMouseMove={handleRoiMouseMove}
                     onMouseUp={handleRoiMouseUp}
                   >
-                    {!wlMedia ? (
+                    {demoMode && demoWlB64 ? (
+                      <div
+                        className="relative h-full w-full"
+                        style={{
+                          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        <img
+                          src={`data:image/png;base64,${demoWlB64}`}
+                          alt="Synthetic White-Light Surgical Field"
+                          className="h-full w-full object-contain"
+                          style={{ filter: `brightness(${wlBrightness}%) contrast(${wlContrast}%)` }}
+                        />
+                        {viewMode === "overlay" && demoFlB64 && (
+                          <img
+                            src={`data:image/png;base64,${demoFlB64}`}
+                            alt="Synthetic Fluorescence Overlay"
+                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                            style={{
+                              opacity: overlayOpacity,
+                              mixBlendMode: "screen",
+                              filter: `brightness(${flBrightnessPct}%) contrast(${flRangeContrastPct}%)`,
+                            }}
+                          />
+                        )}
+                        {analysisOverlayB64 && (
+                          <img
+                            src={`data:image/png;base64,${analysisOverlayB64}`}
+                            alt="Experimental Signal Visualisation"
+                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                            style={{ opacity: overlayOpacity }}
+                          />
+                        )}
+                        {renderRoiBoxes()}
+                      </div>
+                    ) : !wlMedia ? (
                       <div className="flex h-full flex-col items-center justify-center p-4 text-center">
                         <span className="font-mono text-[11px] uppercase text-clinical-muted">
                           No Paired White-Light Source Loaded
@@ -739,7 +874,13 @@ export const FluorescencePage: React.FC = () => {
                 <div className="flex flex-col rounded border border-clinical-border bg-black p-2">
                   <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-clinical-muted">
                     <span>VIEWER 2 — FLUORESCENCE ({agent.shortName})</span>
-                    <span>{flMedia ? flMedia.fileName : "No Fluorescence Source"}</span>
+                    <span>
+                      {demoMode
+                        ? `TT-FGS-001 (Synthetic ${agent.shortName})`
+                        : flMedia
+                        ? flMedia.fileName
+                        : "No Fluorescence Source"}
+                    </span>
                   </div>
                   <div
                     className={`relative aspect-[4/3] w-full overflow-hidden rounded border border-clinical-border bg-black ${
@@ -749,7 +890,33 @@ export const FluorescencePage: React.FC = () => {
                     onMouseMove={handleRoiMouseMove}
                     onMouseUp={handleRoiMouseUp}
                   >
-                    {!flMedia ? (
+                    {demoMode && demoFlB64 ? (
+                      <div
+                        className="relative h-full w-full"
+                        style={{
+                          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        <img
+                          src={`data:image/png;base64,${demoFlB64}`}
+                          alt={`Synthetic ${agent.shortName} Channel`}
+                          className="h-full w-full object-contain"
+                          style={{
+                            filter: `brightness(${flBrightnessPct}%) contrast(${flRangeContrastPct}%)`,
+                          }}
+                        />
+                        {analysisOverlayB64 && (
+                          <img
+                            src={`data:image/png;base64,${analysisOverlayB64}`}
+                            alt="Experimental Signal Visualisation"
+                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                            style={{ opacity: overlayOpacity }}
+                          />
+                        )}
+                        {renderRoiBoxes()}
+                      </div>
+                    ) : !flMedia ? (
                       <div className="flex h-full flex-col items-center justify-center p-4 text-center">
                         <span className="font-mono text-[11px] uppercase text-clinical-muted">
                           No Fluorescence Image / Video Loaded
@@ -876,7 +1043,11 @@ export const FluorescencePage: React.FC = () => {
               <div className="flex justify-between">
                 <span className="text-clinical-muted">Frame Index</span>
                 <span className="font-mono text-clinical-text">
-                  {totalFrames > 0 ? `${currentFrameNumber} / ${totalFrames}` : "—"}
+                  {demoMode
+                    ? `${demoFrameIdx + 1} / ${demoTotalFrames}${demoLoading ? " (loading)" : ""}`
+                    : totalFrames > 0
+                    ? `${currentFrameNumber} / ${totalFrames}`
+                    : "—"}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -921,14 +1092,14 @@ export const FluorescencePage: React.FC = () => {
 
           <Card title="Human ROI Review" subtitle="Clinician-controlled region assessment">
             <div className="space-y-2.5 text-xs">
-              <p className="text-[11px] text-clinical-muted">
-                Mark the inspected ROI without implying histopathological confirmation:
-              </p>
+              <div className="rounded border border-clinical-warning/40 bg-clinical-warning/10 p-2 text-[11px] text-clinical-warning">
+                {demoHistologyWarning}
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={!flMedia}
+                  disabled={!demoMode && !flMedia}
                   onClick={() => handleReviewDecision("accepted")}
                 >
                   <Check className="h-3.5 w-3.5" />
@@ -937,7 +1108,7 @@ export const FluorescencePage: React.FC = () => {
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!flMedia}
+                  disabled={!demoMode && !flMedia}
                   onClick={() => handleReviewDecision("uncertain")}
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
@@ -946,7 +1117,7 @@ export const FluorescencePage: React.FC = () => {
                 <Button
                   size="sm"
                   variant="danger"
-                  disabled={!flMedia}
+                  disabled={!demoMode && !flMedia}
                   onClick={() => handleReviewDecision("rejected")}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -995,15 +1166,22 @@ export const FluorescencePage: React.FC = () => {
             <Button
               size="sm"
               variant="secondary"
-              disabled={!flMedia || duration <= 0}
-              onClick={() => stepFrame(-1)}
+              disabled={!demoMode && (!flMedia || duration <= 0)}
+              onClick={() => {
+                if (demoMode) {
+                  setIsPlaying(false);
+                  setDemoFrameIdx((i) => Math.max(0, i - 1));
+                } else {
+                  stepFrame(-1);
+                }
+              }}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
             <Button
               size="sm"
               variant="primary"
-              disabled={!flMedia || duration <= 0}
+              disabled={!demoMode && (!flMedia || duration <= 0)}
               onClick={() => setIsPlaying((p) => !p)}
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -1012,8 +1190,15 @@ export const FluorescencePage: React.FC = () => {
             <Button
               size="sm"
               variant="secondary"
-              disabled={!flMedia || duration <= 0}
-              onClick={() => stepFrame(1)}
+              disabled={!demoMode && (!flMedia || duration <= 0)}
+              onClick={() => {
+                if (demoMode) {
+                  setIsPlaying(false);
+                  setDemoFrameIdx((i) => Math.min(demoTotalFrames - 1, i + 1));
+                } else {
+                  stepFrame(1);
+                }
+              }}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
@@ -1029,17 +1214,26 @@ export const FluorescencePage: React.FC = () => {
           <input
             type="range"
             min={0}
-            max={Math.max(0.1, duration)}
-            step={0.033}
-            value={currentTime}
-            disabled={!flMedia || duration <= 0}
-            onChange={(e) => seekToTime(Number(e.target.value))}
+            max={demoMode ? Math.max(1, demoTotalFrames - 1) : Math.max(0.1, duration)}
+            step={demoMode ? 1 : 0.033}
+            value={demoMode ? demoFrameIdx : currentTime}
+            disabled={!demoMode && (!flMedia || duration <= 0)}
+            onChange={(e) => {
+              if (demoMode) {
+                setIsPlaying(false);
+                setDemoFrameIdx(Number(e.target.value));
+              } else {
+                seekToTime(Number(e.target.value));
+              }
+            }}
             className="min-w-[180px] flex-1 accent-clinical-cyan"
           />
 
           <div className="flex items-center gap-2 font-mono text-[11px] text-clinical-muted">
             <span>
-              {formatTimecode(currentTime)} / {formatTimecode(duration)}
+              {demoMode
+                ? `Frame ${demoFrameIdx + 1}/${demoTotalFrames} (${demoTimestamp.toFixed(1)}s)`
+                : `${formatTimecode(currentTime)} / ${formatTimecode(duration)}`}
             </span>
             <select
               value={playbackSpeed}

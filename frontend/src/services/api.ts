@@ -311,4 +311,42 @@ export const api = {
     sbr: number | null;
     timestamp_iso: string;
   }> => (await apiClient.post("/fluorescence/review", payload)).data,
+  getFluorescenceDemoMeta: async (): Promise<{
+    case_id: string;
+    title: string;
+    banner: string;
+    is_synthetic: boolean;
+    total_frames: number;
+    fps: number;
+    histology_warning: string;
+  }> => (await apiClient.get("/fluorescence/demo/tt-fgs-001")).data,
+  getFluorescenceDemoFrame: async (
+    frameIdx: number,
+    agentId: string
+  ): Promise<{
+    case_id: string;
+    title: string;
+    banner: string;
+    is_synthetic: boolean;
+    frame_index: number;
+    total_frames: number;
+    fps: number;
+    timestamp_sec: number;
+    white_light_png_base64: string;
+    fluorescence_png_base64: string;
+    overlay_png_base64: string;
+    signal_roi: { x: number; y: number; w: number; h: number };
+    background_roi: { x: number; y: number; w: number; h: number };
+    signal_roi_stats: { mean_intensity: number; max_intensity: number; pixel_count: number } | null;
+    background_roi_stats: { mean_intensity: number; max_intensity: number; pixel_count: number } | null;
+    signal_to_background_ratio: number | null;
+    ai_status: string;
+    processing_ms: number;
+    histology_warning: string;
+  }> =>
+    (
+      await apiClient.get(`/fluorescence/demo/tt-fgs-001/frame/${frameIdx}`, {
+        params: { agent_id: agentId },
+      })
+    ).data,
 };

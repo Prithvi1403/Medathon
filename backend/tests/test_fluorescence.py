@@ -95,3 +95,29 @@ def test_fluorescence_agents_cases_analyze_and_review():
         hist = client.get("/api/fluorescence/reviews")
         assert hist.status_code == 200
         assert len(hist.json()) >= 1
+
+
+def test_tt_fgs_001_synthetic_demo_case_and_all_agents():
+    with TestClient(app) as client:
+        meta_res = client.get("/api/fluorescence/demo/tt-fgs-001")
+        assert meta_res.status_code == 200
+        meta = meta_res.json()
+        assert meta["case_id"] == "TT-FGS-001"
+        assert meta["is_synthetic"] is True
+        assert meta["banner"] == "SYNTHETIC DEMONSTRATION — NOT REAL PATIENT DATA"
+        assert meta["total_frames"] == 24
+        assert meta["twin_3d_update_permitted"] is False
+
+        for agent_id in ("5-ALA", "FLUORESCEIN", "ICG"):
+            fr_res = client.get(f"/api/fluorescence/demo/tt-fgs-001/frame/5?agent_id={agent_id}")
+            assert fr_res.status_code == 200
+            fr = fr_res.json()
+            assert fr["is_synthetic"] is True
+            assert fr["banner"] == "SYNTHETIC DEMONSTRATION — NOT REAL PATIENT DATA"
+            assert fr["ai_status"] == "experimental_signal_visualisation"
+            assert fr["calibrated_confidence_available"] is False
+            assert fr["white_light_png_base64"]
+            assert fr["fluorescence_png_base64"]
+            assert fr["overlay_png_base64"]
+            assert fr["signal_to_background_ratio"] is not None
+            assert fr["histology_warning"] == "Fluorescence signal is not equivalent to histopathological confirmation."

@@ -1,11 +1,12 @@
 """Fluorescence-Guided Surgery (FGS) API router."""
 
+import base64
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.db.database import get_db
 from app.db.models import PatientCase
 from app.fluorescence.adapters import UploadedImageAdapter
 from app.fluorescence.agents import AGENT_PROFILES
+from app.fluorescence.demo_assets import ensure_tt_fgs_001_demo_assets
 from app.fluorescence.service import analyze_fluorescence_frame
 
 router = APIRouter(prefix="/fluorescence", tags=["fluorescence"])
@@ -123,3 +125,71 @@ def save_fgs_review(payload: FgsReviewCreate) -> Dict[str, Any]:
     existing.insert(0, entry)
     rf.write_text(json.dumps(existing, indent=2), encoding="utf-8")
     return entry
+
+
+@router.get("/demo/tt-fgs-001")
+def get_tt_fgs_001_demo_metadata() -> Dict[str, Any]:
+    """Return metadata for the preloaded TT-FGS-001 synthetic fluorescence demonstration case."""
+    data_dir = Path(settings.DATA_DIR)
+    meta = ensure_tt_fgs_001_demo_assets(data_dir)
+    return {
+        **meta,
+        "frames_count": len(meta.get("frames", [])),
+        "registration_status": "unavailable_2d_optical_only",
+        "twin_3d_update_permitted": False,
+        "histology_warning": "Fluorescence signal is not equivalent to histopathological confirmation.",
+    }
+
+
+@router.get("/demo/tt-fgs-001/frame/{frame_idx}")
+def get_tt_fgs_001_demo_frame(
+    frame_idx: int,
+    agent_id: str = Query(default="5-ALA"),
+) -> Dict[str, Any]:
+    """Return synchronized white-light, fluorescence, ROI, and experimental analysis for a demo frame."""
+    if agent_id not in AGENT_PROFILES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported fluorescence agent")
+
+    data_dir = Path(settings.DATA_DIR)
+    meta = ensure_tt_fgs_001_demo_assets(data_dir)
+    total = int(meta["total_frames"])
+    clamped = max(0, min(frame_idx, total - 1))
+
+    demo_dir = data_dir / "synthetic_demo" / "fluorescence" / "TT-FGS-001"
+    agent_folder = {
+        "5-ALA": "ala_ppix",
+        "FLUORESCEIN": "fluorescein",
+        "ICG": "icg",
+    }[agent_id]
+    fname = f"frame_{clamped:03d}.png"
+    wl_bytes = (demo_dir / "white_light" / fname).read_bytes()
+    fl_bytes = (demo_dir / agent_folder / fname).read_bytes()
+    ann = json.loads((demo_dir / "annotations" / f"frame_{clamped:03d}.json").read_text(encoding="utf-8"))
+
+    adapter = UploadedImageAdapter(fl_bytes, f"TT-FGS-001/{agent_folder}/{fname}")
+    frame = adapter.acquire_frame(frame_index=clamped + 1)
+    frame.timestamp_sec = ann["timestamp_sec"]
+    analysis = analyze_fluorescence_frame(
+        frame,
+        agent_id=agent_id,
+        signal_roi=ann["signal_roi"],
+        background_roi=ann["background_roi"],
+    )
+    analysis["ai_status"] = "experimental_signal_visualisation"
+
+    return {
+        "case_id": "TT-FGS-001",
+        "title": meta["title"],
+        "banner": meta["banner"],
+        "is_synthetic": True,
+        "frame_index": clamped,
+        "total_frames": total,
+        "fps": meta["fps"],
+        "timestamp_sec": ann["timestamp_sec"],
+        "white_light_png_base64": base64.b64encode(wl_bytes).decode("ascii"),
+        "fluorescence_png_base64": base64.b64encode(fl_bytes).decode("ascii"),
+        "signal_roi": ann["signal_roi"],
+        "background_roi": ann["background_roi"],
+        "histology_warning": "Fluorescence signal is not equivalent to histopathological confirmation.",
+        **analysis,
+    }
