@@ -10,6 +10,7 @@ from app.api.routers import (
     brain_twin,
     cases,
     comparison,
+    fluorescence,
     health,
     imaging,
     mri,
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(timeline.router, prefix=api_prefix)
     app.include_router(ultrasound_ws.router, prefix=api_prefix)
     app.include_router(comparison.router, prefix=api_prefix)
+    app.include_router(fluorescence.router, prefix=api_prefix)
 
     return app
 

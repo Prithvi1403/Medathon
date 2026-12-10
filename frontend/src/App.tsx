@@ -7,6 +7,7 @@ import { CaseDetailPage } from "./pages/CaseDetailPage";
 import { CasesPage } from "./pages/CasesPage";
 import { ComparisonPage } from "./pages/ComparisonPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { FluorescencePage } from "./pages/FluorescencePage";
 import { IntraoperativePage } from "./pages/IntraoperativePage";
 import { MriWorkspacePage } from "./pages/MriWorkspacePage";
 import { ReviewPage } from "./pages/ReviewPage";
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
           <Route path="/mri" element={<MriWorkspacePage />} />
           <Route path="/brain-twin" element={<BrainTwinPage />} />
           <Route path="/intraoperative" element={<IntraoperativePage />} />
+          <Route path="/fluorescence" element={<FluorescencePage />} />
           <Route path="/assessment" element={<AssessmentPage />} />
           <Route path="/comparison" element={<ComparisonPage />} />
           <Route path="/review" element={<ReviewPage />} />

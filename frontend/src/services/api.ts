@@ -119,13 +119,11 @@ export const api = {
   importBrainTwinNifti: async (
     caseId: number | string,
     mriFile: File,
-      segFile: File,
-      anatomyFile?: File | null
+    segFile: File
   ): Promise<{ case_id: number; case_code: string; file_name: string }> => {
     const form = new FormData();
     form.append("mri_volume", mriFile);
     form.append("segmentation_mask", segFile);
-      if (anatomyFile) form.append("anatomy_mask", anatomyFile);
     return (
       await apiClient.post(`/brain-twin/${caseId}/import-nifti`, form, {
         headers: { "Content-Type": "multipart/form-data" },
@@ -248,4 +246,69 @@ export const api = {
     (await apiClient.get<ComparisonUsFeedFrame>(`/comparison/ultrasound-feed/${sequenceId}/${frameIndex}`)).data,
   getTimeline: async (): Promise<TimelineEventItem[]> =>
     (await apiClient.get<TimelineEventItem[]>("/timeline")).data,
+  getFluorescenceCases: async (): Promise<{
+    cases: Array<{
+      case_id: number;
+      case_code: string;
+      display_name: string;
+      is_synthetic: boolean;
+      data_source: string;
+      matched_fluorescence_available: boolean;
+      registration_status: string;
+      twin_3d_update_permitted: boolean;
+      registration_note: string;
+    }>;
+  }> => (await apiClient.get("/fluorescence/cases")).data,
+  analyzeFluorescenceFrame: async (
+    file: Blob,
+    agentId: string,
+    frameIndex: number,
+    signalRoi?: { x: number; y: number; w: number; h: number } | null,
+    backgroundRoi?: { x: number; y: number; w: number; h: number } | null
+  ): Promise<{
+    ai_status: string;
+    model_name: string;
+    model_version: string;
+    overlay_png_base64: string;
+    processing_ms: number;
+    candidate_region_pixels: number;
+    signal_to_background_ratio: number | null;
+    disclaimer: string;
+  }> => {
+    const form = new FormData();
+    form.append("file", file, "frame.png");
+    form.append("agent_id", agentId);
+    form.append("frame_index", String(frameIndex));
+    if (signalRoi) form.append("signal_roi_json", JSON.stringify(signalRoi));
+    if (backgroundRoi) form.append("background_roi_json", JSON.stringify(backgroundRoi));
+    return (await apiClient.post("/fluorescence/analyze-frame", form)).data;
+  },
+  listFluorescenceReviews: async (): Promise<
+    Array<{
+      id: string;
+      agent_id: string;
+      frame_index: number;
+      decision: "accepted" | "rejected" | "uncertain";
+      signal_mean: number | null;
+      sbr: number | null;
+      timestamp_iso: string;
+    }>
+  > => (await apiClient.get("/fluorescence/reviews")).data,
+  saveFluorescenceReview: async (payload: {
+    case_id?: number | null;
+    agent_id: string;
+    frame_index: number;
+    decision: "accepted" | "rejected" | "uncertain";
+    signal_mean: number | null;
+    sbr: number | null;
+    notes?: string;
+  }): Promise<{
+    id: string;
+    agent_id: string;
+    frame_index: number;
+    decision: "accepted" | "rejected" | "uncertain";
+    signal_mean: number | null;
+    sbr: number | null;
+    timestamp_iso: string;
+  }> => (await apiClient.post("/fluorescence/review", payload)).data,
 };
