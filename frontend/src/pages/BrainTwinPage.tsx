@@ -62,9 +62,9 @@ export const BrainTwinPage: React.FC = () => {
       .getCases()
       .then((list) => {
         if (!mounted) return;
-        setCases(list);
-        const tt001 = list.find((c) => c.case_code === "TT-001");
-        setSelectedCaseId(tt001 ? tt001.id : list[0]?.id ?? null);
+        const realList = list.filter((c) => !c.is_synthetic);
+        setCases(realList);
+        setSelectedCaseId(null);
         setLoading(false);
       })
       .catch((err) => {
@@ -229,9 +229,14 @@ export const BrainTwinPage: React.FC = () => {
           <select
             aria-label="Select Patient Case"
             value={selectedCaseId ?? ""}
-            onChange={(e) => setSelectedCaseId(Number(e.target.value))}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSelectedCaseId(v ? Number(v) : null);
+              if (!v) setTwinInfo(null);
+            }}
             className="rounded border border-clinical-borderStrong bg-clinical-bg px-2.5 py-1 text-xs text-clinical-text"
           >
+            <option value="">-- Select Case --</option>
             {cases.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.case_code} — {c.display_name}
@@ -417,13 +422,19 @@ export const BrainTwinPage: React.FC = () => {
               <LoadingState message="Loading 3D anatomical meshes..." />
             ) : modelError ? (
               <ErrorState message={modelError} />
-            ) : !twinInfo?.has_model || !modelUrlWithDetail ? (
+            ) : selectedCaseId === null || !twinInfo?.has_model || !modelUrlWithDetail ? (
               <div className="flex h-[460px] flex-col items-center justify-center rounded border border-clinical-border bg-[#0B0F17] p-6 text-center">
-                <Badge tone="neutral">No 3D Model Available</Badge>
-                <p className="mt-2 max-w-md text-xs text-clinical-muted">
-                  No GLB/GLTF surface model prepared for {twinInfo?.case_code}. Select{" "}
-                  <strong>TT-001</strong> or export surfaces from 3D Slicer.
+                <div className="font-mono text-xs uppercase tracking-widest text-clinical-muted">
+                  No imaging data loaded. Upload a case to begin.
+                </div>
+                <p className="mt-2 max-w-md text-xs text-clinical-subtle">
+                  Supported formats: NIfTI MRI + segmentation (.nii, .nii.gz) or 3D Slicer GLB/GLTF models.
                 </p>
+                <div className="mt-4 flex gap-2">
+                  <Button size="sm" variant="primary" onClick={() => setImportOpen(true)} disabled={selectedCaseId === null}>
+                    Import NIfTI (.nii.gz)
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="space-y-2">

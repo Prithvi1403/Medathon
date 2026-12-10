@@ -41,14 +41,13 @@ export const MriWorkspacePage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await api.getMriStudies();
+      const list = (await api.getMriStudies()).filter((s) => !s.is_synthetic);
       setStudies(list);
       const paramId = Number(searchParams.get("studyId"));
       if (paramId && list.some((s) => s.id === paramId)) {
         setSelectedStudyId(paramId);
       } else {
-        const withFile = list.find((s) => s.file_path);
-        setSelectedStudyId(withFile ? withFile.id : list[0]?.id ?? null);
+        setSelectedStudyId(null);
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -82,7 +81,7 @@ export const MriWorkspacePage: React.FC = () => {
         setCoronalData(cor);
         setSagittalData(sag);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -201,14 +200,22 @@ export const MriWorkspacePage: React.FC = () => {
           )}
 
           {!axialData ? (
-            <div className="flex h-80 flex-col items-center justify-center rounded border border-clinical-border bg-black/60 p-6 text-center">
+            <div className="flex h-96 flex-col items-center justify-center rounded border border-clinical-border bg-black/60 p-6 text-center">
               <div className="font-mono text-xs uppercase tracking-widest text-clinical-muted">
-                No 3D MRI Volume Attached
+                No imaging data loaded. Upload a case to begin.
               </div>
-              <p className="mt-2 max-w-md text-xs text-clinical-muted">
-                Select an uploaded 3D MRI sequence (or upload a NIfTI/NRRD/DICOM study in Patient
-                Cases) to inspect Axial, Coronal, and Sagittal views.
+              <p className="mt-2 max-w-md text-xs text-clinical-subtle">
+                Supported formats: NIfTI (.nii, .nii.gz), NRRD (.nrrd), and DICOM series (.zip).
               </p>
+              <Button
+                size="sm"
+                variant="primary"
+                className="mt-4"
+                onClick={() => navigate("/cases")}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload Preoperative MRI
+              </Button>
             </div>
           ) : (
             <div className="space-y-3">
@@ -301,11 +308,10 @@ export const MriWorkspacePage: React.FC = () => {
               <button
                 key={s.id}
                 onClick={() => setSelectedStudyId(s.id)}
-                className={`w-full rounded border p-2.5 text-left transition-colors ${
-                  s.id === selectedStudyId
-                    ? "border-clinical-cyan bg-clinical-cyan/10"
-                    : "border-clinical-border bg-clinical-panel hover:border-clinical-borderStrong"
-                }`}
+                className={`w-full rounded border p-2.5 text-left transition-colors ${s.id === selectedStudyId
+                  ? "border-clinical-cyan bg-clinical-cyan/10"
+                  : "border-clinical-border bg-clinical-panel hover:border-clinical-borderStrong"
+                  }`}
               >
                 <div className="font-medium text-clinical-text">{s.sequence_name}</div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-clinical-muted">

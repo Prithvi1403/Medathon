@@ -39,7 +39,7 @@ export const ComparisonPage: React.FC = () => {
   const [usFeeds, setUsFeeds] = useState<
     Array<{ sequence_id: string; label: string; frame_count: number; is_synthetic: boolean }>
   >([]);
-  const [selectedFeed, setSelectedFeed] = useState("BRATIOUS-001");
+  const [selectedFeed, setSelectedFeed] = useState("");
   const [usFrameIdx, setUsFrameIdx] = useState(0);
   const [usFrameData, setUsFrameData] = useState<ComparisonUsFeedFrame | null>(null);
   const [usLoading, setUsLoading] = useState(false);
@@ -58,13 +58,11 @@ export const ComparisonPage: React.FC = () => {
   useEffect(() => {
     Promise.all([api.getCases(), api.listComparisonUsFeeds()])
       .then(([list, feeds]) => {
-        setCases(list);
-        const tt001 = list.find((c) => c.case_code === "TT-001");
-        setSelectedCaseId(tt001 ? tt001.id : list[0]?.id ?? null);
-        setUsFeeds(feeds.sequences);
-        if (feeds.sequences.length > 0) {
-          setSelectedFeed(feeds.sequences[0].sequence_id);
-        }
+        setCases(list.filter((c) => !c.is_synthetic));
+        setSelectedCaseId(null);
+        setUsFeeds(feeds.sequences.filter((s) => !s.is_synthetic));
+        setSelectedFeed("");
+        setLoading(false);
       })
       .catch((err) => {
         setError(getApiErrorMessage(err));
@@ -148,11 +146,14 @@ export const ComparisonPage: React.FC = () => {
               aria-label="Select Case for Comparison"
               value={selectedCaseId ?? ""}
               onChange={(e) => {
-                setSelectedCaseId(Number(e.target.value));
+                const v = e.target.value;
+                setSelectedCaseId(v ? Number(v) : null);
                 setMriSliceIdx(undefined);
+                if (!v) setData(null);
               }}
               className="rounded border border-clinical-borderStrong bg-clinical-bg px-2.5 py-1 text-xs text-clinical-text"
             >
+              <option value="">-- Select Case --</option>
               {cases.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.case_code} — {c.display_name}
@@ -325,8 +326,13 @@ export const ComparisonPage: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="flex h-80 items-center justify-center rounded border border-clinical-border bg-black text-xs text-clinical-muted">
-                No preoperative MRI volume available for {data?.case_code}.
+              <div className="flex h-80 flex-col items-center justify-center rounded border border-clinical-border bg-black p-4 text-center">
+                <span className="font-mono text-[11px] uppercase text-clinical-muted">
+                  No imaging data loaded. Upload a case to begin.
+                </span>
+                <span className="mt-1 text-[11px] text-clinical-subtle">
+                  Select an uploaded MRI case above or upload NIfTI / DICOM studies in Patient Cases.
+                </span>
               </div>
             )}
           </div>
@@ -357,6 +363,7 @@ export const ComparisonPage: React.FC = () => {
                   }}
                   className="max-w-[180px] rounded border border-clinical-borderStrong bg-clinical-bg px-2 py-1 text-xs"
                 >
+                  <option value="">-- Select Ultrasound --</option>
                   {usFeeds.map((f) => (
                     <option key={f.sequence_id} value={f.sequence_id}>
                       {f.sequence_id} ({f.frame_count}f)
@@ -511,8 +518,13 @@ export const ComparisonPage: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="flex h-80 items-center justify-center rounded border border-clinical-border bg-black text-xs text-clinical-muted">
-                Loading simulated intraoperative ultrasound feed...
+              <div className="flex h-80 flex-col items-center justify-center rounded border border-clinical-border bg-black p-4 text-center">
+                <span className="font-mono text-[11px] uppercase text-clinical-muted">
+                  No imaging data loaded. Upload a case to begin.
+                </span>
+                <span className="mt-1 text-[11px] text-clinical-subtle">
+                  Select an uploaded intraoperative ultrasound sequence above to compare.
+                </span>
               </div>
             )}
           </div>
@@ -545,7 +557,7 @@ export const ComparisonPage: React.FC = () => {
               <span className="text-clinical-muted">Latest iUS Pixel Area</span>
               <span className="font-mono">
                 {data?.measurements.latest_ius_pixel_area !== null &&
-                data?.measurements.latest_ius_pixel_area !== undefined
+                  data?.measurements.latest_ius_pixel_area !== undefined
                   ? `${data.measurements.latest_ius_pixel_area} px²`
                   : "Not yet assessed"}
               </span>

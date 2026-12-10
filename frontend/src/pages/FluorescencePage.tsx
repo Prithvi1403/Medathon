@@ -151,27 +151,18 @@ export const FluorescencePage: React.FC = () => {
   const [analysisLatencyMs, setAnalysisLatencyMs] = useState<number | null>(null);
   const [analyzingBackend, setAnalyzingBackend] = useState(false);
 
-  // Preloaded Synthetic Demo Case (TT-FGS-001)
-  const [demoMode, setDemoMode] = useState(true);
+  // Preloaded Synthetic Demo Case disabled by default for clean empty state
+  const [demoMode, setDemoMode] = useState(false);
   const [demoFrameIdx, setDemoFrameIdx] = useState(0);
-  const [demoTotalFrames, setDemoTotalFrames] = useState(24);
+  const [demoTotalFrames, setDemoTotalFrames] = useState(0);
   const [demoFps, setDemoFps] = useState(6);
   const [demoTimestamp, setDemoTimestamp] = useState(0);
-  const [demoBanner, setDemoBanner] = useState("SYNTHETIC DEMONSTRATION — NOT REAL PATIENT DATA");
   const [demoHistologyWarning, setDemoHistologyWarning] = useState(
     "Fluorescence signal is not equivalent to histopathological confirmation."
   );
   const [demoWlB64, setDemoWlB64] = useState<string | null>(null);
   const [demoFlB64, setDemoFlB64] = useState<string | null>(null);
   const [demoLoading, setDemoLoading] = useState(false);
-
-  const loadDemoCase = () => {
-    setDemoMode(true);
-    setWlMedia(null);
-    setFlMedia(null);
-    setDemoFrameIdx(0);
-    setIsPlaying(false);
-  };
 
   useEffect(() => {
     if (!demoMode) return;
@@ -184,7 +175,6 @@ export const FluorescencePage: React.FC = () => {
         setDemoTotalFrames(res.total_frames);
         setDemoFps(res.fps);
         setDemoTimestamp(res.timestamp_sec);
-        setDemoBanner(res.banner);
         setDemoHistologyWarning(res.histology_warning);
         setDemoWlB64(res.white_light_png_base64);
         setDemoFlB64(res.fluorescence_png_base64);
@@ -556,11 +546,8 @@ export const FluorescencePage: React.FC = () => {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {demoMode && <Badge tone="warning">{demoBanner}</Badge>}
-          <Button size="sm" variant={demoMode ? "primary" : "secondary"} onClick={loadDemoCase}>
-            Load Demo Case (TT-FGS-001)
-          </Button>
           <Badge tone={agent.badgeTone}>{agent.shortName}</Badge>
+          <Badge tone="warning">Research Prototype — Non-Diagnostic</Badge>
           <Badge tone="neutral">3D Registration: Unavailable (2D Optical Only)</Badge>
         </div>
       </div>
@@ -807,10 +794,10 @@ export const FluorescencePage: React.FC = () => {
                     ) : !wlMedia ? (
                       <div className="flex h-full flex-col items-center justify-center p-4 text-center">
                         <span className="font-mono text-[11px] uppercase text-clinical-muted">
-                          No Paired White-Light Source Loaded
+                          No imaging data loaded. Upload a case to begin.
                         </span>
                         <span className="mt-1 text-[11px] text-clinical-subtle">
-                          White-light imagery is never fabricated when absent.
+                          Supported: PNG, JPEG, TIFF, MP4, WebM (White-light is optional and never fabricated).
                         </span>
                       </div>
                     ) : (
@@ -919,10 +906,10 @@ export const FluorescencePage: React.FC = () => {
                     ) : !flMedia ? (
                       <div className="flex h-full flex-col items-center justify-center p-4 text-center">
                         <span className="font-mono text-[11px] uppercase text-clinical-muted">
-                          No Fluorescence Image / Video Loaded
+                          No imaging data loaded. Upload a case to begin.
                         </span>
                         <span className="mt-1 text-[11px] text-clinical-subtle">
-                          Upload a genuine 5-ALA, Fluorescein, or ICG recording from the left panel.
+                          Supported: PNG, JPEG, TIFF, MP4, WebM via the Fluorescence upload control.
                         </span>
                       </div>
                     ) : (
