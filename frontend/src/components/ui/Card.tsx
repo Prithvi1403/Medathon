@@ -20,7 +20,7 @@ export const Card: React.FC<CardProps> = ({
       className={`rounded-md border border-clinical-border bg-clinical-surface ${className}`}
     >
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-clinical-border px-4 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-clinical-border px-4 py-3">
           <div>
             {title && (
               <h2 className="text-sm font-semibold tracking-wide text-clinical-text">
@@ -31,7 +31,7 @@ export const Card: React.FC<CardProps> = ({
               <p className="mt-0.5 text-xs text-clinical-muted">{subtitle}</p>
             )}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       <div className="p-4">{children}</div>

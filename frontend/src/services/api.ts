@@ -119,11 +119,13 @@ export const api = {
   importBrainTwinNifti: async (
     caseId: number | string,
     mriFile: File,
-    segFile: File
+      segFile: File,
+      anatomyFile?: File | null
   ): Promise<{ case_id: number; case_code: string; file_name: string }> => {
     const form = new FormData();
     form.append("mri_volume", mriFile);
     form.append("segmentation_mask", segFile);
+      if (anatomyFile) form.append("anatomy_mask", anatomyFile);
     return (
       await apiClient.post(`/brain-twin/${caseId}/import-nifti`, form, {
         headers: { "Content-Type": "multipart/form-data" },

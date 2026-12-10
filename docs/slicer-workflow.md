@@ -27,3 +27,10 @@ This document defines the repeatable workflow for preparing 3D brain and tumour 
    - `data/public_datasets/<CASE_CODE>/models/<CASE_CODE>_brain_twin.glb` (for real de-identified research datasets)
    - `data/synthetic_demo/<CASE_CODE>/models/<CASE_CODE>_brain_twin_synthetic_demo.glb` (for synthetic demonstration phantoms)
 5. Never label synthetic phantom geometries as real patient anatomy.
+
+## 5. Importing into TumorTwin 4D
+
+1. Create a separate research case in **Patient Cases**. `TT-001` remains the synthetic demo.
+2. In **3D Brain Twin**, select that case and import matching, de-identified 3D MRI and tumour segmentation NIfTI files. An optional anatomy labelmap may contain `1` brain, `10` cerebellum, `11` brainstem, and `12` ventricles. These labels are a TumorTwin convention, not a universal atlas convention.
+3. All volumes must have identical shape and affine. The importer reorients axis-aligned images to RAS. Resample oblique or sheared images and their masks together before import. Mismatched geometry is rejected rather than silently displayed as aligned.
+4. The optimized GLB samples the surface more coarsely than the high-detail GLB. Review both against the source MRI slices; smoothing and mesh sampling cannot recover anatomy absent from the source images or masks.

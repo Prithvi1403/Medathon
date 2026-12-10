@@ -252,6 +252,8 @@ export interface BrainTwinInfo {
   voxel_spacing_mm?: number[];
   center_offset_mm?: number[];
   scale_factor?: number;
+  scene_origin?: number[];
+  scene_axis_step?: number[];
   structures?: BrainTwinStructure[];
   unsupported_structures?: string[];
   message?: string;

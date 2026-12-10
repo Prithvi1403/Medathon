@@ -42,6 +42,8 @@ interface SurgicalSceneProps {
   axialOffset: number;
   coronalOffset: number;
   sagittalOffset: number;
+  sceneExtent: number[];
+  sceneCenter: number[];
   showTargetCrosshair: boolean;
   clippingEnabled: boolean;
   clippingPlaneAxis: "axial" | "coronal" | "sagittal";
@@ -96,10 +98,28 @@ const CameraRig: React.FC<{
 const TexturedMriPlane: React.FC<{
   imageB64: string;
   position: [number, number, number];
-  rotation: [number, number, number];
-  size?: [number, number];
-}> = ({ imageB64, position, rotation, size = [2.7, 2.7] }) => {
+  plane: "axial" | "coronal" | "sagittal";
+  size: [number, number];
+}> = ({ imageB64, position, plane, size }) => {
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const geometry = useMemo(() => {
+    const [width, height] = size;
+    const corners: [number, number][] = [
+      [-width / 2, -height / 2], [width / 2, -height / 2],
+      [width / 2, height / 2], [-width / 2, height / 2],
+    ];
+    const coordinates = corners.flatMap(([u, v]) =>
+      plane === "axial" ? [v, u, 0] : plane === "coronal" ? [u, 0, v] : [0, u, v]
+    );
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.Float32BufferAttribute(coordinates, 3));
+    result.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    result.setIndex([0, 1, 2, 0, 2, 3]);
+    result.computeVertexNormals();
+    return result;
+  }, [plane, size[0], size[1]]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useEffect(() => {
     let active = true;
@@ -132,8 +152,7 @@ const TexturedMriPlane: React.FC<{
   if (!texture) return null;
 
   return (
-    <mesh position={position} rotation={rotation}>
-      <planeGeometry args={size} />
+    <mesh position={position} geometry={geometry}>
       <meshBasicMaterial
         map={texture}
         transparent
@@ -158,6 +177,8 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
   axialOffset,
   coronalOffset,
   sagittalOffset,
+  sceneExtent,
+  sceneCenter,
   showTargetCrosshair,
   clippingEnabled,
   clippingPlaneAxis,
@@ -220,7 +241,10 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
             const meta = structuresMeta.find((s) => s.node_name === obj.name);
             const isTumour = obj.name.toLowerCase().includes("tumour");
             const isVentricles = obj.name.toLowerCase().includes("ventricle");
-            obj.material = new THREE.MeshPhysicalMaterial({
+            const importedMaterial = obj.material;
+            const texturedMaterial = !Array.isArray(importedMaterial) &&
+              importedMaterial instanceof THREE.MeshStandardMaterial && Boolean(importedMaterial.map);
+            obj.material = texturedMaterial ? importedMaterial.clone() : new THREE.MeshPhysicalMaterial({
               color: meta?.color_hex ?? (isTumour ? "#d04642" : "#ccc4bc"),
               roughness: isTumour ? 0.44 : isVentricles ? 0.35 : 0.68,
               metalness: 0.02,
@@ -232,6 +256,11 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
               clippingPlanes: [clipPlane],
               clipShadows: true,
             });
+            if (importedMaterial !== obj.material) {
+              (Array.isArray(importedMaterial) ? importedMaterial : [importedMaterial]).forEach((material) => material.dispose());
+            }
+            (obj.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+            (obj.material as THREE.MeshStandardMaterial).clippingPlanes = [clipPlane];
           }
         });
         setCentroids(computedCentroids);
@@ -269,7 +298,7 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
           ? obj.name === isolatedLayer
           : (st?.visible ?? true);
         obj.visible = visible;
-        const mat = obj.material as THREE.MeshPhysicalMaterial;
+        const mat = obj.material as THREE.MeshStandardMaterial;
         if (mat) {
           const op = st?.opacity ?? 0.85;
           mat.opacity = op;
@@ -308,7 +337,7 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
     <>
       <color attach="background" args={["#0b0f17"]} />
       <hemisphereLight args={["#dce6f2", "#1e2430", 0.65]} />
-      <directionalLight position={[4, 6, 4]} intensity={1.15} castShadow />
+      <directionalLight position={[4, 6, 4]} intensity={1.15} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0001} />
       <directionalLight position={[-4, -2, -3]} intensity={0.45} color="#cbd5e1" />
       <directionalLight position={[0, 3, -5]} intensity={0.35} color="#e2e8f0" />
 
@@ -317,22 +346,25 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
       {showMriPlanes && axialImageB64 && (
         <TexturedMriPlane
           imageB64={axialImageB64}
-          position={[0, 0, axialOffset]}
-          rotation={[0, 0, 0]}
+          position={[sceneCenter[0], sceneCenter[1], axialOffset]}
+          plane="axial"
+          size={[sceneExtent[1], sceneExtent[0]]}
         />
       )}
       {showMriPlanes && coronalImageB64 && (
         <TexturedMriPlane
           imageB64={coronalImageB64}
-          position={[0, coronalOffset, 0]}
-          rotation={[Math.PI / 2, 0, 0]}
+          position={[sceneCenter[0], coronalOffset, sceneCenter[2]]}
+          plane="coronal"
+          size={[sceneExtent[0], sceneExtent[2]]}
         />
       )}
       {showMriPlanes && sagittalImageB64 && (
         <TexturedMriPlane
           imageB64={sagittalImageB64}
-          position={[sagittalOffset, 0, 0]}
-          rotation={[0, Math.PI / 2, 0]}
+          position={[sagittalOffset, sceneCenter[1], sceneCenter[2]]}
+          plane="sagittal"
+          size={[sceneExtent[1], sceneExtent[2]]}
         />
       )}
 
@@ -424,7 +456,7 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
 
 export const SurgicalScene: React.FC<SurgicalSceneProps> = (props) => {
   return (
-    <Canvas shadows camera={{ position: [2.8, 2.0, 3.0], fov: 42 }}>
+    <Canvas shadows={{ type: THREE.PCFSoftShadowMap }} gl={{ toneMapping: THREE.ACESFilmicToneMapping }} camera={{ position: [2.8, 2.0, 3.0], fov: 42 }}>
       <SceneContent {...props} />
     </Canvas>
   );

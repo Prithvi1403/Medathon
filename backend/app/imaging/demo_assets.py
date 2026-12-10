@@ -137,6 +137,7 @@ def ensure_tt001_demo_assets(data_dir: Path) -> Dict[str, Any]:
         is_synthetic=True,
         anatomy_mask_path=mri_anat_path,
         smooth_iterations=6,
+        step_size=2,
     )
     export_nifti_phantom_to_glb(
         mri_vol_path,
@@ -144,7 +145,8 @@ def ensure_tt001_demo_assets(data_dir: Path) -> Dict[str, Any]:
         glb_high,
         is_synthetic=True,
         anatomy_mask_path=mri_anat_path,
-        smooth_iterations=12,
+        smooth_iterations=6,
+        step_size=1,
     )
 
     manifest = {

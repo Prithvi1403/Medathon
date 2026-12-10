@@ -13,6 +13,7 @@ frontend/.env
 # Local database & binary medical data
 data/*.db
 data/*.sqlite*
+data/
 
 # OS
 .DS_Store

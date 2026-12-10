@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 import nibabel as nib
 import numpy as np
 from skimage.measure import marching_cubes
@@ -11,16 +11,24 @@ import trimesh
 
 def _extract_smoothed_surface(
     binary_mask: np.ndarray,
-    spacing: Tuple[float, float, float],
+    affine: np.ndarray,
     center_offset: np.ndarray,
     scale_factor: float,
     color_rgba: List[int],
     smooth_iterations: int = 8,
+    step_size: int = 1,
 ) -> Optional[trimesh.Trimesh]:
     if np.count_nonzero(binary_mask) < 12:
         return None
-    verts, faces, _, _ = marching_cubes(binary_mask.astype(np.float32), level=0.5, spacing=spacing)
-    verts = (verts - center_offset) * scale_factor
+    try:
+        verts, faces, _, _ = marching_cubes(
+            binary_mask.astype(np.float32), level=0.5, step_size=step_size
+        )
+    except ValueError:
+        if step_size == 1:
+            return None
+        verts, faces, _, _ = marching_cubes(binary_mask.astype(np.float32), level=0.5)
+    verts = (nib.affines.apply_affine(affine, verts) - center_offset) * scale_factor
     mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=True)
     if smooth_iterations > 0 and len(mesh.faces) > 20:
         try:
@@ -39,6 +47,7 @@ def export_nifti_phantom_to_glb(
     is_synthetic: bool = True,
     anatomy_mask_path: Optional[Path] = None,
     smooth_iterations: int = 8,
+    step_size: int = 1,
 ) -> Dict[str, Any]:
     """Generate a multi-layer anatomical GLB scene from MRI, tumour, and optional anatomy masks."""
     mri_img = nib.load(str(mri_volume_path))
@@ -46,14 +55,25 @@ def export_nifti_phantom_to_glb(
 
     mri_data = np.asarray(mri_img.dataobj)
     seg_data = np.asarray(seg_img.dataobj)
-    zooms = tuple(float(z) for z in mri_img.header.get_zooms()[:3])
-    voxel_vol_cm3 = (zooms[0] * zooms[1] * zooms[2]) / 1000.0
+    if mri_data.ndim != 3 or seg_data.shape != mri_data.shape:
+        raise ValueError("MRI and segmentation must be matching 3D volumes.")
+    if not np.all(np.isfinite(mri_data)) or not np.all(np.isfinite(seg_data)):
+        raise ValueError("MRI and segmentation must contain finite voxel values.")
+    if not np.allclose(mri_img.affine, seg_img.affine, atol=1e-3):
+        raise ValueError("MRI and segmentation spatial transforms do not match.")
+    affine = np.asarray(mri_img.affine, dtype=np.float64)
+    linear = affine[:3, :3]
+    if not np.allclose(linear, np.diag(np.diag(linear)), atol=1e-4) or np.any(np.diag(linear) <= 0):
+        raise ValueError("Volumes must be reoriented to axis-aligned RAS coordinates before mesh export.")
+    zooms = tuple(float(z) for z in np.diag(linear))
+    voxel_vol_cm3 = abs(float(np.linalg.det(linear))) / 1000.0
 
-    anatomy_data = (
-        np.asarray(nib.load(str(anatomy_mask_path)).dataobj)
-        if (anatomy_mask_path is not None and anatomy_mask_path.exists())
-        else None
-    )
+    anatomy_data = None
+    if anatomy_mask_path is not None:
+        anatomy_img = nib.load(str(anatomy_mask_path))
+        anatomy_data = np.asarray(anatomy_img.dataobj)
+        if anatomy_data.shape != mri_data.shape or not np.allclose(anatomy_img.affine, affine, atol=1e-3):
+            raise ValueError("Anatomy mask must match the MRI shape and spatial transform.")
 
     if anatomy_data is not None:
         brain_mask = anatomy_data == 1
@@ -64,7 +84,7 @@ def export_nifti_phantom_to_glb(
     if len(coords) == 0:
         raise ValueError("Cannot export GLB: empty brain mask volume.")
 
-    physical_coords = coords * np.array(zooms)
+    physical_coords = nib.affines.apply_affine(affine, coords)
     center_offset = physical_coords.mean(axis=0)
     max_extent = float(np.max(physical_coords.max(axis=0) - physical_coords.min(axis=0)))
     scale_factor = 2.6 / max(max_extent, 1.0)
@@ -82,7 +102,8 @@ def export_nifti_phantom_to_glb(
         iters: int,
     ) -> None:
         mesh = _extract_smoothed_surface(
-            mask, zooms, center_offset, scale_factor, color_rgba, smooth_iterations=iters
+            mask, affine, center_offset, scale_factor, color_rgba,
+            smooth_iterations=iters, step_size=step_size
         )
         if mesh is None:
             return
@@ -188,6 +209,9 @@ def export_nifti_phantom_to_glb(
         "voxel_spacing_mm": [round(z, 3) for z in zooms],
         "center_offset_mm": [round(float(c), 3) for c in center_offset],
         "scale_factor": round(float(scale_factor), 6),
+        "scene_origin": [round(float(v), 6) for v in (affine[:3, 3] - center_offset) * scale_factor],
+        "scene_axis_step": [round(float(v), 6) for v in np.diag(linear) * scale_factor],
+        "mesh_step_size": step_size,
         "structures": structures_meta,
         "nodes": [
             {

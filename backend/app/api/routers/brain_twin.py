@@ -2,7 +2,10 @@
 
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Optional
+import nibabel as nib
+import numpy as np
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -75,11 +78,13 @@ def get_brain_twin_info(case_id: int, db: Session = Depends(get_db)) -> dict:
         "high_detail_available": high_path is not None and high_path != model_path,
         "file_name": model_path.name,
         "format": model_path.suffix.lstrip(".").upper(),
-        "preparation_tool": "3D Slicer / NIfTI Marching Cubes + Taubin Smoothing",
+        "preparation_tool": "NIfTI Marching Cubes + Taubin Smoothing",
         "shape": meta.get("shape"),
         "voxel_spacing_mm": meta.get("voxel_spacing_mm"),
         "center_offset_mm": meta.get("center_offset_mm"),
         "scale_factor": meta.get("scale_factor"),
+        "scene_origin": meta.get("scene_origin"),
+        "scene_axis_step": meta.get("scene_axis_step"),
         "structures": meta.get("structures", []),
         "unsupported_structures": [
             "Cerebral Vasculature (no MRA/CTA angiography segmentation available)",
@@ -126,33 +131,68 @@ async def import_mri_and_segmentation_nifti(
     case_id: int,
     mri_volume: UploadFile = File(...),
     segmentation_mask: UploadFile = File(...),
+    anatomy_mask: Optional[UploadFile] = File(default=None),
     db: Session = Depends(get_db),
 ) -> dict:
     """Import real de-identified MRI & segmentation NIfTI files and reconstruct 3D GLB."""
     case = db.query(PatientCase).filter(PatientCase.id == case_id).first()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    if case.case_code == "TT-001":
+        raise HTTPException(status_code=400, detail="Create a separate case for real MRI; TT-001 is the synthetic demo.")
 
     data_dir = Path(settings.DATA_DIR)
     mri_dir = organize_mri_storage(data_dir, case.case_code, is_synthetic=False)
     models_dir = data_dir / "public_datasets" / case.case_code / "models"
     models_dir.mkdir(parents=True, exist_ok=True)
 
-    mri_out = mri_dir / (mri_volume.filename or f"{case.case_code}_mri.nii.gz")
-    seg_out = mri_dir / (segmentation_mask.filename or f"{case.case_code}_seg.nii.gz")
-
-    mri_out.write_bytes(await mri_volume.read())
-    seg_out.write_bytes(await segmentation_mask.read())
+    mri_out = mri_dir / f"{case.case_code}_mri_canonical.nii.gz"
+    seg_out = mri_dir / f"{case.case_code}_seg_canonical.nii.gz"
+    anat_out = mri_dir / f"{case.case_code}_anatomy_canonical.nii.gz" if anatomy_mask else None
+    with TemporaryDirectory() as temp_dir:
+        uploads = [mri_volume, segmentation_mask]
+        if anatomy_mask is not None:
+            uploads.append(anatomy_mask)
+        paths = [
+            Path(temp_dir) / f"input_{index}{'.nii.gz' if (upload.filename or '').lower().endswith('.nii.gz') else '.nii'}"
+            for index, upload in enumerate(uploads)
+        ]
+        for path, upload in zip(paths, uploads):
+            if not (upload.filename or "").lower().endswith((".nii", ".nii.gz")):
+                raise HTTPException(status_code=422, detail="Upload NIfTI .nii or .nii.gz files only.")
+            path.write_bytes(await upload.read())
+        try:
+            images = [nib.load(str(path)) for path in paths]
+            reference = images[0]
+            if len(reference.shape) != 3 or not np.all(np.isfinite(np.asarray(reference.dataobj))):
+                raise ValueError("MRI must be a finite 3D volume.")
+            for image in images[1:]:
+                if image.shape != reference.shape or not np.allclose(image.affine, reference.affine, atol=1e-3):
+                    raise ValueError("MRI, tumour mask, and anatomy mask must share shape and spatial transform.")
+            canonical = [nib.as_closest_canonical(image) for image in images]
+            linear = canonical[0].affine[:3, :3]
+            if not np.allclose(linear, np.diag(np.diag(linear)), atol=1e-4) or np.any(np.diag(linear) <= 0):
+                raise ValueError("Oblique or sheared MRI is unsupported; resample the volumes to axis-aligned RAS first.")
+            for image in canonical[1:]:
+                values = np.asarray(image.dataobj)
+                if not np.all(np.isfinite(values)) or not np.allclose(values, np.rint(values)):
+                    raise ValueError("Segmentation masks must have finite integer labels.")
+            for image, output in zip(canonical, [mri_out, seg_out] + ([anat_out] if anat_out else [])):
+                nib.save(image, str(output))
+        except (OSError, EOFError, ValueError, nib.filebasedimages.ImageFileError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     mri_meta = load_nifti_volume(mri_out)
     glb_out = models_dir / f"{case.case_code}_brain_twin.glb"
     glb_high = models_dir / f"{case.case_code}_brain_twin_high.glb"
 
     meta = export_nifti_phantom_to_glb(
-        mri_out, seg_out, glb_out, is_synthetic=False, smooth_iterations=6
+        mri_out, seg_out, glb_out, is_synthetic=False,
+        anatomy_mask_path=anat_out, smooth_iterations=6, step_size=2
     )
     export_nifti_phantom_to_glb(
-        mri_out, seg_out, glb_high, is_synthetic=False, smooth_iterations=12
+        mri_out, seg_out, glb_high, is_synthetic=False,
+        anatomy_mask_path=anat_out, smooth_iterations=6, step_size=1
     )
 
     case.is_synthetic = False
