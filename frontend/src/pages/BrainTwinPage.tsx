@@ -32,13 +32,11 @@ export const BrainTwinPage: React.FC = () => {
   const [selectedMesh, setSelectedMesh] = useState<SelectedMeshInfo | null>(null);
 
   const [showLabels, setShowLabels] = useState(false);
-  const [showMriPlanes, setShowMriPlanes] = useState(false);
+  const [showMriPlanes, setShowMriPlanes] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
   const [importMriFile, setImportMriFile] = useState<File | null>(null);
   const [importSegFile, setImportSegFile] = useState<File | null>(null);
-  const [importAnatomyFile, setImportAnatomyFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
-  const [modelRevision, setModelRevision] = useState(0);
   const [clippingEnabled, setClippingEnabled] = useState(false);
   const [clipAxis, setClipAxis] = useState<"axial" | "coronal" | "sagittal">("axial");
   const [clipSliceIdx, setClipSliceIdx] = useState(24);
@@ -94,7 +92,7 @@ export const BrainTwinPage: React.FC = () => {
         setTwinInfo(info);
         const caseMri = allMri.filter((m) => m.case_id === selectedCaseId);
         setMriStudies(caseMri);
-        const withFile = [...caseMri].reverse().find((m) => m.file_path);
+        const withFile = caseMri.find((m) => m.file_path);
         setSelectedMriId(withFile ? withFile.id : null);
 
         const initialLayers: Record<string, LayerState> = {};
@@ -133,7 +131,7 @@ export const BrainTwinPage: React.FC = () => {
         setCoronalSlice(cor);
         setSagittalSlice(sag);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -179,48 +177,32 @@ export const BrainTwinPage: React.FC = () => {
       ? (measurePoints[0].distanceTo(measurePoints[1]) / twinInfo.scale_factor).toFixed(1)
       : null;
 
-  // Use the same canonical voxel-to-scene transform as the GLB exporter.
+  // Map MRI slice index -> normalized scene offset (-1.3 .. +1.3)
   const axisIndex = clipAxis === "axial" ? 2 : clipAxis === "coronal" ? 1 : 0;
   const maxAxisSlices = twinInfo?.shape?.[axisIndex] ?? 48;
-  const scenePosition = (axis: number, index: number) =>
-    (twinInfo?.scene_origin?.[axis] ?? -1.2) +
-    index * (twinInfo?.scene_axis_step?.[axis] ?? 2.4 / Math.max(1, (twinInfo?.shape?.[axis] ?? 64) - 1));
-  const clippingOffset = scenePosition(axisIndex, clipSliceIdx);
-  const axialOffset = scenePosition(2, axialIdx);
-  const coronalOffset = scenePosition(1, coronalIdx);
-  const sagittalOffset = scenePosition(0, sagittalIdx);
-  const sceneExtent = [0, 1, 2].map((axis) =>
-    (twinInfo?.scene_axis_step?.[axis] ?? 2.4 / Math.max(1, (twinInfo?.shape?.[axis] ?? 64) - 1)) *
-    Math.max(1, (twinInfo?.shape?.[axis] ?? 64) - 1)
-  );
-  const sceneCenter = [0, 1, 2].map((axis) =>
-    scenePosition(axis, Math.max(1, (twinInfo?.shape?.[axis] ?? 64) - 1) / 2)
-  );
+  const clippingOffset = ((clipSliceIdx / Math.max(1, maxAxisSlices - 1)) - 0.5) * 2.4;
+
+  const axialOffset = ((axialIdx / Math.max(1, (twinInfo?.shape?.[2] ?? 48) - 1)) - 0.5) * 2.4;
+  const coronalOffset = ((coronalIdx / Math.max(1, (twinInfo?.shape?.[1] ?? 64) - 1)) - 0.5) * 2.4;
+  const sagittalOffset = ((sagittalIdx / Math.max(1, (twinInfo?.shape?.[0] ?? 64) - 1)) - 0.5) * 2.4;
 
   const handleImportNifti = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCaseId || !importMriFile || !importSegFile) return;
     setImporting(true);
     try {
-      await api.importBrainTwinNifti(selectedCaseId, importMriFile, importSegFile, importAnatomyFile);
+      await api.importBrainTwinNifti(selectedCaseId, importMriFile, importSegFile);
       setImportOpen(false);
       setImportMriFile(null);
       setImportSegFile(null);
-      setImportAnatomyFile(null);
-      setModelRevision((n) => n + 1);
       const [info, allMri] = await Promise.all([
         api.getBrainTwinInfo(selectedCaseId),
         api.getMriStudies(),
       ]);
       setTwinInfo(info);
-      setCases((current) => current.map((c) => c.id === selectedCaseId
-        ? { ...c, is_synthetic: info.is_synthetic, data_source: info.data_source }
-        : c));
-      setLayerStates(Object.fromEntries((info.structures ?? []).map((s) =>
-        [s.node_name, { visible: true, opacity: s.default_opacity }])));
       const caseMri = allMri.filter((m) => m.case_id === selectedCaseId);
       setMriStudies(caseMri);
-      const withFile = [...caseMri].reverse().find((m) => m.file_path);
+      const withFile = caseMri.find((m) => m.file_path);
       setSelectedMriId(withFile ? withFile.id : null);
     } catch (err) {
       setModelError(getApiErrorMessage(err));
@@ -237,7 +219,7 @@ export const BrainTwinPage: React.FC = () => {
   if (error) return <ErrorState message={error} />;
 
   const modelUrlWithDetail =
-    twinInfo?.model_url ? `${twinInfo.model_url}?detail=${detailLevel}&revision=${modelRevision}` : null;
+    twinInfo?.model_url ? `${twinInfo.model_url}?detail=${detailLevel}` : null;
 
   return (
     <div className="space-y-3">
@@ -259,11 +241,10 @@ export const BrainTwinPage: React.FC = () => {
           {twinInfo && (
             <Badge tone={twinInfo.is_synthetic ? "warning" : "cyan"}>{twinInfo.data_source}</Badge>
           )}
-          <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)} disabled={twinInfo?.case_code === "TT-001"} title={twinInfo?.case_code === "TT-001" ? "Create a separate case for real MRI; TT-001 stays synthetic." : undefined}>
+          <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
             <Upload className="h-3.5 w-3.5" />
             Import MRI + Mask
           </Button>
-          {twinInfo?.case_code === "TT-001" && <span className="text-clinical-muted">Create a separate case to import real MRI.</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -294,7 +275,7 @@ export const BrainTwinPage: React.FC = () => {
       {/* Main 3-Column Neurosurgical Workstation */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* LEFT PANEL: Anatomy Layers */}
-        <div className="order-2 space-y-3 lg:order-1 lg:col-span-3">
+        <div className="space-y-3 lg:col-span-3">
           <Card title="Anatomy & Segmentation Layers" subtitle="MRI-derived surface layers">
             <div className="space-y-2 text-xs">
               {structures.length === 0 ? (
@@ -332,11 +313,10 @@ export const BrainTwinPage: React.FC = () => {
                         </label>
                         <button
                           onClick={() => setIsolatedLayer(isIso ? null : s.node_name)}
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                            isIso
-                              ? "bg-clinical-cyan/20 text-clinical-cyan"
-                              : "text-clinical-muted hover:bg-clinical-elevated"
-                          }`}
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${isIso
+                            ? "bg-clinical-cyan/20 text-clinical-cyan"
+                            : "text-clinical-muted hover:bg-clinical-elevated"
+                            }`}
                         >
                           {isIso ? "Isolated" : "Isolate"}
                         </button>
@@ -378,7 +358,7 @@ export const BrainTwinPage: React.FC = () => {
         </div>
 
         {/* CENTER PANEL: Large 3D Brain Twin Viewport */}
-        <div className="order-1 space-y-2 lg:order-2 lg:col-span-6">
+        <div className="lg:col-span-6 space-y-2">
           <Card
             title="3D Brain Twin Viewport"
             subtitle={twinInfo?.preparation_tool ?? "MRI-derived surface reconstruction"}
@@ -433,28 +413,6 @@ export const BrainTwinPage: React.FC = () => {
               </div>
             }
           >
-            <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Camera views">
-              <span className="mr-1 text-xs font-semibold text-clinical-muted">Camera views:</span>
-              {(
-                [
-                  ["anterior", "Front"],
-                  ["posterior", "Back"],
-                  ["left", "Left"],
-                  ["right", "Right"],
-                  ["superior", "Top"],
-                  ["inferior", "Bottom"],
-                ] as Array<[CameraPreset, string]>
-              ).map(([preset, label]) => (
-                <Button key={preset} size="sm" variant="secondary"
-                  onClick={() => setCameraPreset((p) => ({ preset, seq: p.seq + 1 }))}>
-                  {label}
-                </Button>
-              ))}
-              <Button size="sm" variant="ghost"
-                onClick={() => setCameraPreset((p) => ({ preset: "reset", seq: p.seq + 1 }))}>
-                <RotateCcw className="h-3.5 w-3.5" /> Reset
-              </Button>
-            </div>
             {modelLoading ? (
               <LoadingState message="Loading 3D anatomical meshes..." />
             ) : modelError ? (
@@ -483,8 +441,6 @@ export const BrainTwinPage: React.FC = () => {
                     axialOffset={axialOffset}
                     coronalOffset={coronalOffset}
                     sagittalOffset={sagittalOffset}
-                    sceneExtent={sceneExtent}
-                    sceneCenter={sceneCenter}
                     showTargetCrosshair={viewMode === "surgical_context"}
                     clippingEnabled={clippingEnabled}
                     clippingPlaneAxis={clipAxis}
@@ -501,6 +457,43 @@ export const BrainTwinPage: React.FC = () => {
                       Distance: {measuredMm} mm {twinInfo.is_synthetic ? "(Phantom)" : ""}
                     </div>
                   )}
+                </div>
+
+                {/* Camera Presets */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ["anterior", "Anterior"],
+                        ["posterior", "Posterior"],
+                        ["left", "Left Lat"],
+                        ["right", "Right Lat"],
+                        ["superior", "Superior"],
+                        ["inferior", "Inferior"],
+                      ] as Array<[CameraPreset, string]>
+                    ).map(([preset, label]) => (
+                      <Button
+                        key={preset}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          setCameraPreset((p) => ({ preset, seq: p.seq + 1 }))
+                        }
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setCameraPreset((p) => ({ preset: "reset", seq: p.seq + 1 }))
+                    }
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset
+                  </Button>
                 </div>
 
                 {clippingEnabled && (
@@ -541,7 +534,7 @@ export const BrainTwinPage: React.FC = () => {
         </div>
 
         {/* RIGHT PANEL: Tumour Info, Measurements & Provenance */}
-        <div className="order-3 space-y-3 lg:col-span-3">
+        <div className="space-y-3 lg:col-span-3">
           <Card title="Tumour & Spatial Metrics" subtitle="Calibrated from source NIfTI">
             <div className="space-y-2 text-xs">
               <div className="flex justify-between">
@@ -682,9 +675,8 @@ export const BrainTwinPage: React.FC = () => {
       >
         <form onSubmit={handleImportNifti} className="space-y-3 text-xs">
           <p className="text-clinical-muted">
-            Upload matching, de-identified MRI and tumour mask volumes. An optional anatomy mask
-            uses labels 1=brain, 10=cerebellum, 11=brainstem, 12=ventricles. Oblique scans must
-            first be resampled to axis-aligned RAS.
+            Upload a real MRI NIfTI volume and its corresponding segmentation mask (e.g., BraTS or
+            3D Slicer export) to reconstruct a patient-derived 3D Brain Twin.
           </p>
           <div>
             <label className="mb-1 block text-clinical-muted">MRI Volume (.nii / .nii.gz)</label>
@@ -703,15 +695,6 @@ export const BrainTwinPage: React.FC = () => {
               accept=".nii,.nii.gz,.gz"
               required
               onChange={(e) => setImportSegFile(e.target.files?.[0] ?? null)}
-              className="w-full text-clinical-text"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-clinical-muted">Anatomy Mask (optional, .nii / .nii.gz)</label>
-            <input
-              type="file"
-              accept=".nii,.nii.gz"
-              onChange={(e) => setImportAnatomyFile(e.target.files?.[0] ?? null)}
               className="w-full text-clinical-text"
             />
           </div>
