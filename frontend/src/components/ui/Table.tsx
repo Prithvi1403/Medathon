@@ -21,14 +21,14 @@ export function Table<T>({
   emptyMessage = "No records available.",
 }: TableProps<T>) {
   return (
-    <div className="overflow-x-auto rounded border border-clinical-border">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead className="bg-clinical-panel text-xs uppercase tracking-wider text-clinical-muted">
+    <div className="overflow-x-auto rounded-2xl border border-clinical-border">
+      <table className="w-full border-collapse text-left text-[14.5px]">
+        <thead className="bg-clinical-panel/70 text-[12px] font-semibold text-clinical-subtle">
           <tr>
             {columns.map((col) => (
               <th
                 key={col.key}
-                className={`border-b border-clinical-border px-3.5 py-2.5 font-medium ${col.className ?? ""}`}
+                className={`border-b border-clinical-border px-4 py-3 ${col.className ?? ""}`}
               >
                 {col.header}
               </th>
@@ -40,7 +40,7 @@ export function Table<T>({
             <tr>
               <td
                 colSpan={columns.length}
-                className="px-4 py-6 text-center text-xs text-clinical-muted"
+                className="px-4 py-8 text-center text-sm text-clinical-muted"
               >
                 {emptyMessage}
               </td>
@@ -49,13 +49,10 @@ export function Table<T>({
             data.map((row) => (
               <tr
                 key={rowKey(row)}
-                className="transition-colors hover:bg-clinical-panel/70"
+                className="transition-colors hover:bg-clinical-panel/60"
               >
                 {columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={`px-3.5 py-2.5 text-xs text-clinical-text ${col.className ?? ""}`}
-                  >
+                  <td key={col.key} className={`px-4 py-3.5 align-middle ${col.className ?? ""}`}>
                     {col.render(row)}
                   </td>
                 ))}

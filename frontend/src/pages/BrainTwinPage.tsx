@@ -423,7 +423,7 @@ export const BrainTwinPage: React.FC = () => {
             ) : modelError ? (
               <ErrorState message={modelError} />
             ) : selectedCaseId === null || !twinInfo?.has_model || !modelUrlWithDetail ? (
-              <div className="flex h-[460px] flex-col items-center justify-center rounded border border-clinical-border bg-[#0B0F17] p-6 text-center">
+              <div className="flex h-[480px] flex-col items-center justify-center rounded-[20px] bg-[#04070c] p-6 text-center text-[#f5f5f7]">
                 <div className="font-mono text-xs uppercase tracking-widest text-clinical-muted">
                   No imaging data loaded. Upload a case to begin.
                 </div>
@@ -438,7 +438,7 @@ export const BrainTwinPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="relative h-[440px] w-full overflow-hidden rounded border border-clinical-border bg-[#0B0F17]">
+                <div className="relative h-[480px] w-full overflow-hidden rounded-[20px] bg-[#04070c]">
                   <SurgicalScene
                     modelUrl={modelUrlWithDetail}
                     structuresMeta={structures}

@@ -732,7 +732,7 @@ export const FluorescencePage: React.FC = () => {
             >
               {/* VIEWER 1 — WHITE-LIGHT */}
               {(viewMode === "side-by-side" || viewMode === "white-light" || viewMode === "overlay") && (
-                <div className="flex flex-col rounded border border-clinical-border bg-black p-2">
+                <div className="flex flex-col rounded-[20px] bg-[#04070c] p-3 text-[#f5f5f7]">
                   <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-clinical-muted">
                     <span>
                       {viewMode === "overlay"
@@ -858,7 +858,7 @@ export const FluorescencePage: React.FC = () => {
 
               {/* VIEWER 2 — FLUORESCENCE */}
               {(viewMode === "side-by-side" || viewMode === "fluorescence") && (
-                <div className="flex flex-col rounded border border-clinical-border bg-black p-2">
+                <div className="flex flex-col rounded-[20px] bg-[#04070c] p-3 text-[#f5f5f7]">
                   <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-clinical-muted">
                     <span>VIEWER 2 — FLUORESCENCE ({agent.shortName})</span>
                     <span>

@@ -4,49 +4,62 @@
 
 @layer base {
   :root,
-  html.dark {
-    --clinical-bg: 7 11 20;
-    --clinical-surface: 13 20 34;
-    --clinical-panel: 17 26 44;
-    --clinical-elevated: 22 34 56;
-    --clinical-border: 30 45 69;
-    --clinical-border-strong: 43 63 94;
-    --clinical-cyan: 34 211 238;
-    --clinical-blue: 59 130 246;
-    --clinical-text: 230 237 247;
-    --clinical-muted: 139 155 180;
-    --clinical-subtle: 93 111 138;
-    --clinical-success: 16 185 129;
-    --clinical-warning: 245 158 11;
-    --clinical-danger: 239 68 68;
+  html.light {
+    --clinical-bg: 251 251 253;
+    --clinical-surface: 255 255 255;
+    --clinical-panel: 245 245 247;
+    --clinical-elevated: 232 232 237;
+    --clinical-border: 229 229 234;
+    --clinical-border-strong: 204 204 212;
+    --clinical-cyan: 0 113 227;
+    --clinical-blue: 0 102 204;
+    --clinical-text: 29 29 31;
+    --clinical-muted: 110 110 115;
+    --clinical-subtle: 134 134 139;
+    --clinical-success: 10 122 92;
+    --clinical-warning: 178 80 0;
+    --clinical-danger: 215 0 21;
   }
 
-  html.light {
-    --clinical-bg: 241 245 249;
-    --clinical-surface: 255 255 255;
-    --clinical-panel: 248 250 252;
-    --clinical-elevated: 226 232 240;
-    --clinical-border: 203 213 225;
-    --clinical-border-strong: 148 163 184;
-    --clinical-cyan: 8 145 178;
-    --clinical-blue: 37 99 235;
-    --clinical-text: 15 23 42;
-    --clinical-muted: 71 85 105;
-    --clinical-subtle: 100 116 139;
-    --clinical-success: 5 150 105;
-    --clinical-warning: 217 119 6;
-    --clinical-danger: 220 38 38;
+  html.dark {
+    --clinical-bg: 0 0 0;
+    --clinical-surface: 29 29 31;
+    --clinical-panel: 22 22 23;
+    --clinical-elevated: 44 44 46;
+    --clinical-border: 44 44 48;
+    --clinical-border-strong: 68 68 74;
+    --clinical-cyan: 41 151 255;
+    --clinical-blue: 0 113 227;
+    --clinical-text: 245 245 247;
+    --clinical-muted: 161 161 166;
+    --clinical-subtle: 134 134 139;
+    --clinical-success: 48 209 88;
+    --clinical-warning: 255 159 10;
+    --clinical-danger: 255 69 58;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
     background-color: rgb(var(--clinical-bg));
     color: rgb(var(--clinical-text));
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    letter-spacing: -0.01em;
   }
 
-  /* Subtle clinical scrollbars */
+  /* Apple-style range sliders */
+  input[type="range"] {
+    accent-color: rgb(var(--clinical-cyan));
+  }
+
+  /* Subtle scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -55,10 +68,26 @@
     background: rgb(var(--clinical-bg));
   }
   ::-webkit-scrollbar-thumb {
-    background: rgb(var(--clinical-border));
-    border-radius: 4px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
     background: rgb(var(--clinical-border-strong));
+    border-radius: 9999px;
   }
+}
+
+.apple-gradient-text {
+  background: linear-gradient(92deg, #0090ff, #7d2ae8 52%, #ff6482);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html.dark .apple-gradient-text {
+  background: linear-gradient(92deg, #2997ff, #bf5af2 52%, #ff6482);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.apple-viewport {
+  background: radial-gradient(circle at center, #0b1524 0%, #03060b 100%);
+  border-radius: 20px;
 }

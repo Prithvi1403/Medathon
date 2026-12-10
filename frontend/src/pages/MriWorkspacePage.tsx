@@ -200,7 +200,7 @@ export const MriWorkspacePage: React.FC = () => {
           )}
 
           {!axialData ? (
-            <div className="flex h-96 flex-col items-center justify-center rounded border border-clinical-border bg-black/60 p-6 text-center">
+            <div className="flex h-96 flex-col items-center justify-center rounded-[20px] bg-[#04070c] p-6 text-center">
               <div className="font-mono text-xs uppercase tracking-widest text-clinical-muted">
                 No imaging data loaded. Upload a case to begin.
               </div>

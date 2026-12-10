@@ -17,24 +17,24 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   return (
     <section
-      className={`rounded-md border border-clinical-border bg-clinical-surface ${className}`}
+      className={`overflow-hidden rounded-[24px] border border-clinical-border bg-clinical-surface shadow-[0_6px_30px_rgba(0,0,0,0.06)] dark:shadow-[0_6px_30px_rgba(0,0,0,0.45)] ${className}`}
     >
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-clinical-border px-4 py-3">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-6 pt-6 pb-2">
           <div>
             {title && (
-              <h2 className="text-sm font-semibold tracking-wide text-clinical-text">
+              <h2 className="text-[19px] font-semibold tracking-tight text-clinical-text">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-0.5 text-xs text-clinical-muted">{subtitle}</p>
+              <p className="mt-0.5 text-[13.5px] text-clinical-muted">{subtitle}</p>
             )}
           </div>
-          {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="px-6 py-5">{children}</div>
     </section>
   );
 };
