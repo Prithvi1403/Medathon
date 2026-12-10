@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: tumortwin-4d
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: PORT
+        value: "10000"

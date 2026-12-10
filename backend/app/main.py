@@ -35,11 +35,14 @@ async def lifespan(app: FastAPI):
     logger.info("Starting %s v%s (%s)", settings.APP_NAME, settings.APP_VERSION, settings.ENVIRONMENT)
     Base.metadata.create_all(bind=engine)
     ensure_schema_migrations()
-    db = SessionLocal()
-    try:
-        seed_demo_data(db)
-    finally:
-        db.close()
+    if settings.SEED_DEMO_DATA and settings.ENVIRONMENT != "production":
+        db = SessionLocal()
+        try:
+            seed_demo_data(db)
+        finally:
+            db.close()
+    else:
+        logger.info("Skipping synthetic demo seeding (ENVIRONMENT=%s, SEED_DEMO_DATA=%s)", settings.ENVIRONMENT, settings.SEED_DEMO_DATA)
     yield
     logger.info("Shutting down %s", settings.APP_NAME)
 
@@ -77,8 +80,8 @@ def create_app() -> FastAPI:
     app.include_router(comparison.router, prefix=api_prefix)
     app.include_router(fluorescence.router, prefix=api_prefix)
 
-    # Serve built Vite frontend in single-container production deployments (HF Spaces / Railway / Docker)
-    frontend_dist = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
+    # Serve built Vite frontend in single-container production deployments (Render / Docker)
+    frontend_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     if (frontend_dist / "index.html").exists():
         assets_dir = frontend_dist / "assets"
         if assets_dir.exists():

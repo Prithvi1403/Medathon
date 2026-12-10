@@ -42,8 +42,8 @@ interface SurgicalSceneProps {
   axialOffset: number;
   coronalOffset: number;
   sagittalOffset: number;
-  sceneExtent: number[];
-  sceneCenter: number[];
+  sceneExtent?: number[];
+  sceneCenter?: number[];
   showTargetCrosshair: boolean;
   clippingEnabled: boolean;
   clippingPlaneAxis: "axial" | "coronal" | "sagittal";
@@ -177,8 +177,8 @@ const SceneContent: React.FC<SurgicalSceneProps> = ({
   axialOffset,
   coronalOffset,
   sagittalOffset,
-  sceneExtent,
-  sceneCenter,
+  sceneExtent = [2.0, 2.0, 2.0],
+  sceneCenter = [0, 0, 0],
   showTargetCrosshair,
   clippingEnabled,
   clippingPlaneAxis,
