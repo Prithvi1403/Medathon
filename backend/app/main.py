@@ -1,8 +1,11 @@
 """FastAPI application entry point for TumorTwin 4D."""
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routers import (
     ai,
@@ -73,6 +76,22 @@ def create_app() -> FastAPI:
     app.include_router(ultrasound_ws.router, prefix=api_prefix)
     app.include_router(comparison.router, prefix=api_prefix)
     app.include_router(fluorescence.router, prefix=api_prefix)
+
+    # Serve built Vite frontend in single-container production deployments (HF Spaces / Railway / Docker)
+    frontend_dist = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
+    if (frontend_dist / "index.html").exists():
+        assets_dir = frontend_dist / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str):
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="API endpoint not found")
+            candidate = (frontend_dist / full_path).resolve()
+            if full_path and candidate.is_file() and frontend_dist.resolve() in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(frontend_dist / "index.html")
 
     return app
 
